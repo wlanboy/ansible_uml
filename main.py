@@ -127,7 +127,7 @@ async def scan_repo(request: Request, repo_input: str = Form(...)):
             "playbooks": playbooks,
             "repo_path": repo_path
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - render error page for any scan failure
         if temp_dir and os.path.exists(temp_dir):
             shutil.rmtree(temp_dir)
         if isinstance(e, GitCommandError):
@@ -142,8 +142,8 @@ async def scan_repo(request: Request, repo_input: str = Form(...)):
 async def generate_diagram_route(
     request: Request,
     repo_path: str = Form(...),
-    inventory: list[str] = Form(...),
-    playbook: list[str] = Form(...),
+    inventory: list[str] = Form(...),  # noqa: B008 - FastAPI Form() default pattern
+    playbook: list[str] = Form(...),  # noqa: B008 - FastAPI Form() default pattern
     layout: str = Form("LR")
 ):
     """Mermaid-Diagramm generieren."""
@@ -170,7 +170,7 @@ async def generate_diagram_route(
             "error": str(e),
             "repo_path": repo_path
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - render error page for any generation failure
         logger.error(f"Fehler beim Generieren: {e}")
         return templates.TemplateResponse(request, "index.html", {
             "error": f"Fehler beim Generieren: {e}",

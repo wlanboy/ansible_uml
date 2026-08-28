@@ -118,7 +118,7 @@ def _render_playbooks_section(data: AnsibleData, builder: DiagramBuilder) -> Non
     builder.add_line('    subgraph playbooks_section["Playbooks"]')
     builder.add_line('    direction TB')
 
-    for pb_path, pb_data in data.playbooks.items():
+    for pb_data in data.playbooks.values():
         pb_name = pb_data["name"]
         pb_id = sanitize(pb_name)
         builder.nodes.playbooks.append(pb_id)

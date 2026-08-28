@@ -171,7 +171,7 @@ def parse_ini_inventory(inv_path: str) -> dict[str, list[str]]:
     with open(inv_path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if not line or line.startswith('#') or line.startswith(';'):
+            if not line or line.startswith(('#', ';')):
                 continue
 
             match = re.match(r'^\[([^:\]]+)(?::(\w+))?\]$', line)

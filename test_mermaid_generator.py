@@ -81,14 +81,14 @@ class TestProcessTask:
 
     def test_simple_task(self):
         task = {"name": "Install nginx", "type": "task"}
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, counter = self._run(task)
         assert counter == 1
         assert any("Install nginx" in line for line in lines)
         assert len(nodes.tasks) == 1
 
     def test_role_task(self):
         task = {"name": "Apply nginx", "type": "role", "role_name": "nginx"}
-        lines, nodes, connections, counter = self._run(task)
+        _lines, nodes, connections, counter = self._run(task)
         assert counter == 1
         assert sanitize("role_nginx") in nodes.roles
         assert any("==>" in c for c in connections)
@@ -103,7 +103,7 @@ class TestProcessTask:
                 {"name": "Subtask 2", "type": "task"}
             ]
         }
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         assert len(nodes.includes) == 1
         assert any("extra_tasks" in line for line in lines)
 
@@ -116,7 +116,7 @@ class TestProcessTask:
                 {"name": "Rescue step", "type": "task"}
             ]
         }
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         assert any("Error handling" in line for line in lines)
         assert any("Try step" in line for line in lines)
         assert any("Rescue step" in line for line in lines)
@@ -129,7 +129,7 @@ class TestProcessTask:
             "type": "task",
             "notify": ["Restart service"]
         }
-        lines, nodes, connections, counter = self._run(task)
+        _lines, nodes, connections, _counter = self._run(task)
         assert any("notifies" in c for c in connections)
         handler_id = sanitize("handler_Restart service")
         assert handler_id in nodes.handlers
@@ -140,7 +140,7 @@ class TestProcessTask:
             "type": "task",
             "notify": ["Restart nginx", "Reload config"]
         }
-        lines, nodes, connections, counter = self._run(task)
+        _lines, nodes, connections, _counter = self._run(task)
         notify_connections = [c for c in connections if "notifies" in c]
         assert len(notify_connections) == 2
         assert len(nodes.handlers) == 2
@@ -153,7 +153,7 @@ class TestProcessTask:
                 {"name": "Apply role", "type": "role", "role_name": "webapp"}
             ]
         }
-        lines, nodes, connections, counter = self._run(task)
+        _lines, nodes, connections, _counter = self._run(task)
         assert sanitize("role_webapp") in nodes.roles
         assert any("==>" in c for c in connections)
 
@@ -164,21 +164,21 @@ class TestProcessTask:
 
     def test_role_task_without_role_name(self):
         task = {"name": "Unnamed role", "type": "role"}
-        lines, nodes, connections, counter = self._run(task)
+        _lines, nodes, connections, counter = self._run(task)
         assert counter == 1
         assert len(connections) == 0
         assert len(nodes.roles) == 0
 
     def test_task_with_when(self):
         task = {"name": "Conditional", "type": "task", "when": ["ansible_os == 'Debian'"]}
-        lines, nodes, connections, counter = self._run(task)
-        label_line = [line for line in lines if "Conditional" in line][0]
+        lines, _nodes, _connections, _counter = self._run(task)
+        label_line = next(line for line in lines if "Conditional" in line)
         assert "fa:fa-question" in label_line
         assert "when:" in label_line
 
     def test_task_with_tags(self):
         task = {"name": "Tagged", "type": "task", "tags": ["deploy", "web"]}
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         joined = "\n".join(lines)
         assert "fa:fa-tags deploy, web" in joined
         assert len(nodes.tags) == 1
@@ -186,7 +186,7 @@ class TestProcessTask:
 
     def test_task_with_become(self):
         task = {"name": "Privileged", "type": "task", "become": True}
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         joined = "\n".join(lines)
         assert "fa:fa-key root" in joined
         assert len(nodes.becomes) == 1
@@ -194,7 +194,7 @@ class TestProcessTask:
 
     def test_task_with_become_user(self):
         task = {"name": "As postgres", "type": "task", "become": True, "become_user": "postgres"}
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         joined = "\n".join(lines)
         assert "fa:fa-key postgres" in joined
         assert len(nodes.becomes) == 1
@@ -206,8 +206,8 @@ class TestProcessTask:
             "when": ["install_nginx"],
             "block_tasks": [{"name": "Step", "type": "task"}]
         }
-        lines, nodes, connections, counter = self._run(task)
-        block_line = [line for line in lines if "Conditional block" in line][0]
+        lines, _nodes, _connections, _counter = self._run(task)
+        block_line = next(line for line in lines if "Conditional block" in line)
         assert "fa:fa-question" in block_line
 
     def test_block_with_tags_and_become(self):
@@ -219,7 +219,7 @@ class TestProcessTask:
             "become_user": "deploy",
             "block_tasks": [{"name": "Step", "type": "task"}]
         }
-        lines, nodes, connections, counter = self._run(task)
+        lines, nodes, _connections, _counter = self._run(task)
         joined = "\n".join(lines)
         assert "fa:fa-tags setup" in joined
         assert "fa:fa-key deploy" in joined
@@ -235,8 +235,8 @@ class TestProcessTask:
             "become": True,
             "become_user": "root"
         }
-        lines, nodes, connections, counter = self._run(task)
-        label_line = [line for line in lines if "Full task" in line][0]
+        lines, nodes, _connections, _counter = self._run(task)
+        label_line = next(line for line in lines if "Full task" in line)
         assert "fa:fa-question" in label_line
         joined = "\n".join(lines)
         assert "fa:fa-tags deploy" in joined

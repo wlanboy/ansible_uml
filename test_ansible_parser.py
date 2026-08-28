@@ -920,7 +920,7 @@ class TestParseAll:
 
         # Playbook
         assert len(data.playbooks) == 1
-        pb = list(data.playbooks.values())[0]
+        pb = next(iter(data.playbooks.values()))
         assert len(pb["plays"]) == 1
         play = pb["plays"][0]
         assert play["hosts"] == "webservers"

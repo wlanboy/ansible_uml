@@ -78,7 +78,24 @@ def generate_diagram(data: AnsibleData, layout: str = "LR", repo_path: str = "")
     """Generiert ein Mermaid-Diagramm aus AnsibleData."""
     builder = DiagramBuilder(lines=[f"graph {layout}"])
 
-    # === SPALTE 1: Inventory ===
+    _render_inventory_section(data, builder)
+    _render_playbooks_section(data, builder)
+    _render_roles_section(data, builder)
+
+    # Verbindungen hinzufügen
+    builder.lines.extend(builder.connections)
+
+    # Styling
+    builder.lines.extend(STYLES)
+
+    # Klassen zuweisen
+    _apply_classes(builder.lines, builder.nodes)
+
+    return "\n".join(builder.lines)
+
+
+def _render_inventory_section(data: AnsibleData, builder: DiagramBuilder) -> None:
+    """Rendert SPALTE 1: Inventory (Groups/Hosts)."""
     builder.add_line('    subgraph inventory["Inventory"]')
     builder.add_line('    direction TB')
 
@@ -95,7 +112,9 @@ def generate_diagram(data: AnsibleData, layout: str = "LR", repo_path: str = "")
 
     builder.add_line('    end')
 
-    # === SPALTE 2: Playbooks ===
+
+def _render_playbooks_section(data: AnsibleData, builder: DiagramBuilder) -> None:
+    """Rendert SPALTE 2: Playbooks (Plays, Roles-Verbindungen, Tasks, Handlers)."""
     builder.add_line('    subgraph playbooks_section["Playbooks"]')
     builder.add_line('    direction TB')
 
@@ -141,7 +160,9 @@ def generate_diagram(data: AnsibleData, layout: str = "LR", repo_path: str = "")
 
     builder.add_line('    end')
 
-    # === SPALTE 3: Roles ===
+
+def _render_roles_section(data: AnsibleData, builder: DiagramBuilder) -> None:
+    """Rendert SPALTE 3: Roles (Role-Nodes, Role-Tasks, Dependencies)."""
     builder.add_line('    subgraph roles_section["Roles"]')
     builder.add_line('    direction TB')
 
@@ -169,17 +190,6 @@ def generate_diagram(data: AnsibleData, layout: str = "LR", repo_path: str = "")
             builder.add_connection(f'    {role_id} -->|"depends"| {dep_id}')
 
     builder.add_line('    end')
-
-    # Verbindungen hinzufügen
-    builder.lines.extend(builder.connections)
-
-    # Styling
-    builder.lines.extend(STYLES)
-
-    # Klassen zuweisen
-    _apply_classes(builder.lines, builder.nodes)
-
-    return "\n".join(builder.lines)
 
 
 def _build_task_label(task: dict, base_label: str) -> str:

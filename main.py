@@ -36,66 +36,88 @@ async def index(request: Request):
     return templates.TemplateResponse(request, "index.html")
 
 
+def _resolve_repo(repo_input: str) -> tuple[str, str | None]:
+    """Löst repo_input zu einem lokalen Pfad auf; klont bei Bedarf.
+
+    Gibt (repo_path, temp_dir) zurück, wobei temp_dir None ist, wenn kein
+    Klon angelegt wurde. Räumt einen angelegten Klon bei Fehlschlag selbst auf.
+    """
+    if os.path.exists(repo_input):
+        return os.path.abspath(repo_input), None
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        repo = git.Repo.clone_from(repo_input, temp_dir)
+        try:
+            repo.git.checkout("main")
+        except GitCommandError:
+            repo.git.checkout("master")
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+
+    return temp_dir, temp_dir
+
+
+def _find_inventories(repo_path: str) -> list[str]:
+    """Sucht Inventory-Dateien im Repo (mehrere Patterns + Root-Hosts-Dateien)."""
+    inventory_patterns = [
+        f"{repo_path}/**/inventory/*",
+        f"{repo_path}/**/inventories/*",
+        f"{repo_path}/**/inventory/**/*",
+        f"{repo_path}/**/inventories/**/*",
+    ]
+    inventories = set()
+    for pattern in inventory_patterns:
+        for f in glob.glob(pattern, recursive=True):
+            if os.path.isfile(f) and '/group_vars/' not in f and '/host_vars/' not in f:
+                inventories.add(f)
+
+    for name in ["hosts", "hosts.yml", "hosts.yaml", "hosts.ini"]:
+        path = os.path.join(repo_path, name)
+        if os.path.isfile(path):
+            inventories.add(path)
+
+    return sorted(inventories)
+
+
+def _find_playbooks(repo_path: str) -> list[str]:
+    """Sucht Playbook-Dateien im Repo (mehrere Patterns, inkl. .yaml und Root)."""
+    playbook_patterns = [
+        f"{repo_path}/**/playbooks/*.yml",
+        f"{repo_path}/**/playbooks/*.yaml",
+        f"{repo_path}/*.yml",
+        f"{repo_path}/*.yaml",
+    ]
+    playbooks = []
+    seen = set()
+    for pattern in playbook_patterns:
+        for f in glob.glob(pattern, recursive=True):
+            if f in seen:
+                continue
+            if '/inventory/' in f or '/inventories/' in f or '/roles/' in f:
+                continue
+            seen.add(f)
+            try:
+                with open(f, encoding="utf-8") as file:
+                    content = file.read()
+                    if "hosts:" in content or "import_playbook:" in content:
+                        playbooks.append(f)
+            except (OSError, UnicodeDecodeError) as e:
+                logger.warning(f"Konnte Datei nicht lesen: {f} - {e}")
+
+    return playbooks
+
+
 @app.post("/scan", response_class=HTMLResponse)
 async def scan_repo(request: Request, repo_input: str = Form(...)):
     """Repository scannen und Inventories/Playbooks finden."""
     temp_dir = None
     try:
-        if os.path.exists(repo_input):
-            repo_path = os.path.abspath(repo_input)
-        else:
-            temp_dir = tempfile.mkdtemp()
-            repo_path = temp_dir
-            repo = git.Repo.clone_from(repo_input, repo_path)
-            try:
-                repo.git.checkout("main")
-            except GitCommandError:
-                repo.git.checkout("master")
+        repo_path, temp_dir = _resolve_repo(repo_input)
 
-        # Inventories suchen (mehrere Patterns)
-        inventory_patterns = [
-            f"{repo_path}/**/inventory/*",
-            f"{repo_path}/**/inventories/*",
-            f"{repo_path}/**/inventory/**/*",
-            f"{repo_path}/**/inventories/**/*",
-        ]
-        inventories = set()
-        for pattern in inventory_patterns:
-            for f in glob.glob(pattern, recursive=True):
-                if os.path.isfile(f) and '/group_vars/' not in f and '/host_vars/' not in f:
-                    inventories.add(f)
-
-        # Hosts-Dateien im Root
-        for name in ["hosts", "hosts.yml", "hosts.yaml", "hosts.ini"]:
-            path = os.path.join(repo_path, name)
-            if os.path.isfile(path):
-                inventories.add(path)
-
-        inventories = sorted(inventories)
-
-        # Playbooks suchen (mehrere Patterns, inkl. .yaml und Root)
-        playbook_patterns = [
-            f"{repo_path}/**/playbooks/*.yml",
-            f"{repo_path}/**/playbooks/*.yaml",
-            f"{repo_path}/*.yml",
-            f"{repo_path}/*.yaml",
-        ]
-        playbooks = []
-        seen = set()
-        for pattern in playbook_patterns:
-            for f in glob.glob(pattern, recursive=True):
-                if f in seen:
-                    continue
-                if '/inventory/' in f or '/inventories/' in f or '/roles/' in f:
-                    continue
-                seen.add(f)
-                try:
-                    with open(f, encoding="utf-8") as file:
-                        content = file.read()
-                        if "hosts:" in content or "import_playbook:" in content:
-                            playbooks.append(f)
-                except (OSError, UnicodeDecodeError) as e:
-                    logger.warning(f"Konnte Datei nicht lesen: {f} - {e}")
+        inventories = _find_inventories(repo_path)
+        playbooks = _find_playbooks(repo_path)
 
         logger.info(f"Gefundene Inventories: {inventories}")
         logger.info(f"Gefundene Playbooks: {playbooks}")

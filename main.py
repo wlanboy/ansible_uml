@@ -1,15 +1,16 @@
 """Ansible UML Visualizer - FastAPI Web Application."""
 
-from fastapi import FastAPI, Request, Form
-from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
-import git
-from git.exc import GitCommandError
-import os
-import tempfile
-import shutil
 import glob
 import logging
+import os
+import shutil
+import tempfile
+
+import git
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from git.exc import GitCommandError
 
 from ansible_parser import parse_all
 from mermaid_generator import generate_diagram
@@ -93,7 +94,7 @@ async def scan_repo(request: Request, repo_input: str = Form(...)):
                         content = file.read()
                         if "hosts:" in content or "import_playbook:" in content:
                             playbooks.append(f)
-                except (IOError, UnicodeDecodeError) as e:
+                except (OSError, UnicodeDecodeError) as e:
                     logger.warning(f"Konnte Datei nicht lesen: {f} - {e}")
 
         logger.info(f"Gefundene Inventories: {inventories}")

@@ -1,11 +1,12 @@
 """Ansible Parser Module - Funktionen zum Parsen von Ansible-Dateien."""
 
 import glob
+import logging
 import os
 import re
-import yaml
-import logging
 from dataclasses import dataclass, field
+
+import yaml
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def _load_first_role_yaml(
                     content = yaml.safe_load(f)
                     if content and predicate(content):
                         return content
-            except (yaml.YAMLError, IOError) as e:
+            except (OSError, yaml.YAMLError) as e:
                 logger.warning(f"Konnte {error_label} nicht laden: {file_path} - {e}")
     return None
 
@@ -92,7 +93,7 @@ def load_included_tasks(repo_path: str, task_file: str, base_path: str) -> list[
                     tasks = yaml.safe_load(f)
                     if tasks and isinstance(tasks, list):
                         return tasks
-            except (yaml.YAMLError, IOError) as e:
+            except (OSError, yaml.YAMLError) as e:
                 logger.warning(f"Konnte Task-Datei nicht laden: {path} - {e}")
     return []
 
@@ -188,7 +189,7 @@ def parse_inventory(inv_path: str) -> dict[str, list[str]]:
     # Fallback: INI-Format
     try:
         return parse_ini_inventory(inv_path)
-    except IOError as e:
+    except OSError as e:
         raise ValueError(f"Konnte Inventory nicht laden: {inv_path}: {e}")
 
 

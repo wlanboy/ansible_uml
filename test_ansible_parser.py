@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from ansible_parser import (
+    ParseContext,
     _collect_roles_from_tasks,
     _parse_yaml_group,
     extract_task_info,
@@ -213,28 +214,28 @@ class TestParseInventory:
 class TestExtractTaskInfo:
     def test_simple_task(self):
         task = {"name": "Install nginx", "apt": {"name": "nginx"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["name"] == "Install nginx"
         assert info["type"] == "task"
 
     def test_unnamed_task(self):
         task = {"debug": {"msg": "hello"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["name"] == "unnamed_task"
 
     def test_notify_string(self):
         task = {"name": "Install", "apt": {"name": "nginx"}, "notify": "Restart nginx"}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["notify"] == ["Restart nginx"]
 
     def test_notify_list(self):
         task = {"name": "Install", "apt": {"name": "nginx"}, "notify": ["Restart nginx", "Reload config"]}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["notify"] == ["Restart nginx", "Reload config"]
 
     def test_no_notify(self):
         task = {"name": "Simple task", "debug": {"msg": "hi"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert "notify" not in info
 
     def test_block_with_rescue_and_always(self):
@@ -251,7 +252,7 @@ class TestExtractTaskInfo:
                 {"name": "Cleanup", "command": "cleanup"}
             ]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert len(info["block_tasks"]) == 4
         names = [t["name"] for t in info["block_tasks"]]
@@ -264,7 +265,7 @@ class TestExtractTaskInfo:
                 {"name": "Task 1", "command": "cmd1"}
             ]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert len(info["block_tasks"]) == 1
 
@@ -276,19 +277,19 @@ class TestExtractTaskInfo:
                 {"name": "Step 1", "command": "cmd"}
             ]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert info["notify"] == ["Restart service"]
 
     def test_include_role(self):
         task = {"name": "Apply role", "include_role": {"name": "nginx"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "role"
         assert info["role_name"] == "nginx"
 
     def test_import_role(self):
         task = {"name": "Import role", "import_role": {"name": "common"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "role"
         assert info["role_name"] == "common"
 
@@ -297,7 +298,7 @@ class TestExtractTaskInfo:
         _write_yaml(tasks_file, [{"name": "Included task", "debug": {"msg": "hi"}}])
 
         task = {"name": "Include extra", "include_tasks": "extra_tasks.yml"}
-        info = extract_task_info(task, tmp_dir, os.path.join(tmp_dir, "pb.yml"))
+        info = extract_task_info(task, ParseContext(tmp_dir, os.path.join(tmp_dir, "pb.yml")))
         assert info["type"] == "include"
         assert info["include_file"] == "extra_tasks.yml"
         assert len(info["included_tasks"]) == 1
@@ -308,7 +309,7 @@ class TestExtractTaskInfo:
         _write_yaml(tasks_file, [{"name": "Imported task", "command": "ls"}])
 
         task = {"name": "Import extra", "import_tasks": "imported.yml"}
-        info = extract_task_info(task, tmp_dir, os.path.join(tmp_dir, "pb.yml"))
+        info = extract_task_info(task, ParseContext(tmp_dir, os.path.join(tmp_dir, "pb.yml")))
         assert info["type"] == "include"
         assert info["include_file"] == "imported.yml"
         assert len(info["included_tasks"]) == 1
@@ -318,7 +319,7 @@ class TestExtractTaskInfo:
         _write_yaml(tasks_file, [{"name": "Task", "debug": {"msg": "ok"}}])
 
         task = {"name": "Include dict", "include_tasks": {"file": "extra.yml"}}
-        info = extract_task_info(task, tmp_dir, os.path.join(tmp_dir, "pb.yml"))
+        info = extract_task_info(task, ParseContext(tmp_dir, os.path.join(tmp_dir, "pb.yml")))
         assert info["type"] == "include"
         assert info["include_file"] == "extra.yml"
 
@@ -334,7 +335,7 @@ class TestExtractTaskInfo:
                 }
             ]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert len(info["block_tasks"]) == 1
         inner = info["block_tasks"][0]
@@ -344,49 +345,49 @@ class TestExtractTaskInfo:
 
     def test_when_string(self):
         task = {"name": "Conditional", "debug": {"msg": "hi"}, "when": "ansible_os_family == 'Debian'"}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["when"] == ["ansible_os_family == 'Debian'"]
 
     def test_when_list(self):
         task = {"name": "Multi when", "debug": {"msg": "hi"}, "when": ["condition_a", "condition_b"]}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["when"] == ["condition_a", "condition_b"]
 
     def test_no_when(self):
         task = {"name": "No when", "debug": {"msg": "hi"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert "when" not in info
 
     def test_tags_string(self):
         task = {"name": "Tagged", "debug": {"msg": "hi"}, "tags": "deploy"}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["tags"] == ["deploy"]
 
     def test_tags_list(self):
         task = {"name": "Multi tags", "debug": {"msg": "hi"}, "tags": ["deploy", "web"]}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["tags"] == ["deploy", "web"]
 
     def test_no_tags(self):
         task = {"name": "No tags", "debug": {"msg": "hi"}}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert "tags" not in info
 
     def test_become_true(self):
         task = {"name": "Privileged", "apt": {"name": "nginx"}, "become": True}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["become"] is True
         assert "become_user" not in info
 
     def test_become_with_user(self):
         task = {"name": "As postgres", "command": "psql", "become": True, "become_user": "postgres"}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["become"] is True
         assert info["become_user"] == "postgres"
 
     def test_become_false(self):
         task = {"name": "No become", "debug": {"msg": "hi"}, "become": False}
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert "become" not in info
 
     def test_all_attributes_combined(self):
@@ -399,7 +400,7 @@ class TestExtractTaskInfo:
             "become_user": "root",
             "notify": "Restart nginx"
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["when"] == ["ansible_os_family == 'Debian'"]
         assert info["tags"] == ["deploy", "web"]
         assert info["become"] is True
@@ -412,7 +413,7 @@ class TestExtractTaskInfo:
             "when": "install_nginx",
             "block": [{"name": "Install", "apt": {"name": "nginx"}}]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert info["when"] == ["install_nginx"]
 
@@ -422,7 +423,7 @@ class TestExtractTaskInfo:
             "tags": ["setup"],
             "block": [{"name": "Step", "command": "cmd"}]
         }
-        info = extract_task_info(task, "/tmp", "/tmp/pb.yml")
+        info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["type"] == "block"
         assert info["tags"] == ["setup"]
 
@@ -438,7 +439,7 @@ class TestLoadIncludedTasks:
         tasks_file = os.path.join(subdir, "extra.yml")
         _write_yaml(tasks_file, [{"name": "Relative task", "debug": {"msg": "ok"}}])
 
-        result = load_included_tasks(tmp_dir, "extra.yml", os.path.join(subdir, "main.yml"))
+        result = load_included_tasks(ParseContext(tmp_dir, os.path.join(subdir, "main.yml")), "extra.yml")
         assert len(result) == 1
         assert result[0]["name"] == "Relative task"
 
@@ -446,27 +447,27 @@ class TestLoadIncludedTasks:
         tasks_file = os.path.join(tmp_dir, "shared_tasks.yml")
         _write_yaml(tasks_file, [{"name": "Repo task", "command": "cmd"}])
 
-        result = load_included_tasks(tmp_dir, "shared_tasks.yml", "/other/path/pb.yml")
+        result = load_included_tasks(ParseContext(tmp_dir, "/other/path/pb.yml"), "shared_tasks.yml")
         assert len(result) == 1
 
     def test_missing_file(self, tmp_dir):
-        result = load_included_tasks(tmp_dir, "nonexistent.yml", "/tmp/pb.yml")
+        result = load_included_tasks(ParseContext(tmp_dir, "/tmp/pb.yml"), "nonexistent.yml")
         assert result == []
 
     def test_empty_task_file(self):
-        result = load_included_tasks("/tmp", "", "/tmp/pb.yml")
+        result = load_included_tasks(ParseContext("/tmp", "/tmp/pb.yml"), "")
         assert result == []
 
     def test_invalid_yaml(self, tmp_dir):
         bad_file = os.path.join(tmp_dir, "bad.yml")
         _write_text(bad_file, ": : : invalid yaml [[[")
-        result = load_included_tasks(tmp_dir, "bad.yml", os.path.join(tmp_dir, "pb.yml"))
+        result = load_included_tasks(ParseContext(tmp_dir, os.path.join(tmp_dir, "pb.yml")), "bad.yml")
         assert result == []
 
     def test_non_list_yaml(self, tmp_dir):
         tasks_file = os.path.join(tmp_dir, "dict_tasks.yml")
         _write_yaml(tasks_file, {"not": "a list"})
-        result = load_included_tasks(tmp_dir, "dict_tasks.yml", os.path.join(tmp_dir, "pb.yml"))
+        result = load_included_tasks(ParseContext(tmp_dir, os.path.join(tmp_dir, "pb.yml")), "dict_tasks.yml")
         assert result == []
 
 

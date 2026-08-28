@@ -5,10 +5,39 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 import yaml
 
 logger = logging.getLogger(__name__)
+
+
+class TaskType(StrEnum):
+    """Art eines geparsten Tasks."""
+    TASK = "task"
+    BLOCK = "block"
+    ROLE = "role"
+    INCLUDE = "include"
+
+
+# Feld, in dem die verschachtelten Kind-Tasks eines Container-Typs liegen.
+_CHILD_TASK_FIELDS = {
+    TaskType.BLOCK: "block_tasks",
+    TaskType.INCLUDE: "included_tasks",
+}
+
+
+def get_child_tasks(task: dict) -> list[dict]:
+    """Liefert die verschachtelten Kind-Tasks eines Block-/Include-Tasks."""
+    field_name = _CHILD_TASK_FIELDS.get(task.get("type"))
+    return task.get(field_name, []) if field_name else []
+
+
+@dataclass(frozen=True)
+class ParseContext:
+    """Bündelt die während eines Playbook-Parse-Vorgangs unveränderten Pfade."""
+    repo_path: str
+    base_path: str
 
 
 @dataclass
@@ -76,14 +105,14 @@ def find_role_dependencies(repo_path: str, role_name: str) -> list[str]:
     return result
 
 
-def load_included_tasks(repo_path: str, task_file: str, base_path: str) -> list[dict]:
+def load_included_tasks(ctx: ParseContext, task_file: str) -> list[dict]:
     """Lädt eingebundene Task-Dateien."""
     if not task_file:
         return []
 
     possible_paths = [
-        os.path.join(os.path.dirname(base_path), task_file),
-        os.path.join(repo_path, task_file),
+        os.path.join(os.path.dirname(ctx.base_path), task_file),
+        os.path.join(ctx.repo_path, task_file),
     ]
 
     for path in possible_paths:
@@ -212,6 +241,8 @@ def parse_playbook(pb_path: str, repo_path: str) -> dict:
         logger.warning(f"Leeres oder ungültiges Playbook: {pb_path}")
         return result
 
+    ctx = ParseContext(repo_path, pb_path)
+
     for play in pb_data:
         if not isinstance(play, dict):
             continue
@@ -254,7 +285,7 @@ def parse_playbook(pb_path: str, repo_path: str) -> dict:
         for task_type in ["pre_tasks", "tasks", "post_tasks"]:
             for task in play.get(task_type, []) or []:
                 if isinstance(task, dict):
-                    task_info = extract_task_info(task, repo_path, pb_path)
+                    task_info = extract_task_info(task, ctx)
                     all_tasks.append(task_info)
         play_info["tasks"] = all_tasks
 
@@ -268,11 +299,11 @@ def parse_playbook(pb_path: str, repo_path: str) -> dict:
     return result
 
 
-def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
+def extract_task_info(task: dict, ctx: ParseContext) -> dict:
     """Extrahiert Informationen aus einem Task."""
     task_info = {
         "name": task.get("name", "unnamed_task"),
-        "type": "task"
+        "type": TaskType.TASK
     }
 
     # when extrahieren
@@ -298,13 +329,13 @@ def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
 
     # block / rescue / always
     if "block" in task:
-        task_info["type"] = "block"
+        task_info["type"] = TaskType.BLOCK
         task_info["block_tasks"] = []
         for section in ["block", "rescue", "always"]:
             for t in task.get(section, []) or []:
                 if isinstance(t, dict):
                     task_info["block_tasks"].append(
-                        extract_task_info(t, repo_path, base_path)
+                        extract_task_info(t, ctx)
                     )
         return task_info
 
@@ -312,7 +343,7 @@ def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
     role_info = task.get("include_role") or task.get("import_role")
     if role_info:
         role_name = role_info.get("name") if isinstance(role_info, dict) else str(role_info)
-        task_info["type"] = "role"
+        task_info["type"] = TaskType.ROLE
         task_info["role_name"] = role_name
         return task_info
 
@@ -321,15 +352,15 @@ def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
     if include_file:
         if isinstance(include_file, dict):
             include_file = include_file.get("file", "")
-        task_info["type"] = "include"
+        task_info["type"] = TaskType.INCLUDE
         task_info["include_file"] = str(include_file)
         task_info["included_tasks"] = []
 
         # Rekursiv eingebundene Tasks laden
-        included = load_included_tasks(repo_path, str(include_file), base_path)
+        included = load_included_tasks(ctx, str(include_file))
         for t in included:
             if isinstance(t, dict):
-                task_info["included_tasks"].append(extract_task_info(t, repo_path, base_path))
+                task_info["included_tasks"].append(extract_task_info(t, ctx))
 
         return task_info
 
@@ -339,12 +370,10 @@ def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
 def _collect_roles_from_tasks(tasks: list[dict], roles: set[str]) -> None:
     """Sammelt Rollen aus Tasks rekursiv (inkl. Blocks)."""
     for task in tasks:
-        if task["type"] == "role":
+        if task["type"] == TaskType.ROLE:
             roles.add(task["role_name"])
-        elif task["type"] == "block":
-            _collect_roles_from_tasks(task.get("block_tasks", []), roles)
-        elif task["type"] == "include":
-            _collect_roles_from_tasks(task.get("included_tasks", []), roles)
+        else:
+            _collect_roles_from_tasks(get_child_tasks(task), roles)
 
 
 def parse_all(inventory_paths: list[str], playbook_paths: list[str], repo_path: str) -> AnsibleData:

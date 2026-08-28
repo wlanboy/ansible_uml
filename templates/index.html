@@ -88,10 +88,9 @@
 
         <h3>Diagramm-Orientierung</h3>
         <select name="layout">
-            <option value="TD">Vertikal (Top → Down)</option>
-            <option value="LR">Horizontal (Left → Right)</option>
-            <option value="BT">Vertikal (Bottom → Top)</option>
-            <option value="RL">Horizontal (Right → Left)</option>
+            {% for value, label in layout_options %}
+            <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
         </select>
 
         <button type="submit">Diagramm erstellen</button>
@@ -104,10 +103,9 @@
     <div style="margin-bottom: 1em;">
         <label><strong>Orientierung:</strong></label>
         <select onchange="changeLayout(this.value)">
-            <option value="TD" {% if layout == 'TD' %}selected{% endif %}>Vertikal (Top → Down)</option>
-            <option value="LR" {% if layout == 'LR' or not layout %}selected{% endif %}>Horizontal (Left → Right)</option>
-            <option value="BT" {% if layout == 'BT' %}selected{% endif %}>Vertikal (Bottom → Top)</option>
-            <option value="RL" {% if layout == 'RL' %}selected{% endif %}>Horizontal (Right → Left)</option>
+            {% for value, label in layout_options %}
+            <option value="{{ value }}" {% if value == (layout or 'LR') %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
         </select>
         <button onclick="downloadPNG()">Download as PNG</button>
     </div>

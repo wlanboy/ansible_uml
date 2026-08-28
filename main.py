@@ -17,8 +17,16 @@ from mermaid_generator import generate_diagram
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+LAYOUT_OPTIONS = [
+    ("TD", "Vertikal (Top → Down)"),
+    ("LR", "Horizontal (Left → Right)"),
+    ("BT", "Vertikal (Bottom → Top)"),
+    ("RL", "Horizontal (Right → Left)"),
+]
+
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
+templates.env.globals["layout_options"] = LAYOUT_OPTIONS
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -96,20 +104,15 @@ async def scan_repo(request: Request, repo_input: str = Form(...)):
             "playbooks": playbooks,
             "repo_path": repo_path
         })
-    except GitCommandError as e:
-        if temp_dir and os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir)
-        logger.error(f"Git-Fehler: {e}")
-        return templates.TemplateResponse(request, "index.html", {
-            "error": f"Git-Fehler: {e}"
-        })
     except Exception as e:
         if temp_dir and os.path.exists(temp_dir):
             shutil.rmtree(temp_dir)
-        logger.error(f"Unerwarteter Fehler: {e}")
-        return templates.TemplateResponse(request, "index.html", {
-            "error": f"Fehler beim Scannen: {e}"
-        })
+        if isinstance(e, GitCommandError):
+            message = f"Git-Fehler: {e}"
+        else:
+            message = f"Fehler beim Scannen: {e}"
+        logger.error(message)
+        return templates.TemplateResponse(request, "index.html", {"error": message})
 
 
 @app.post("/generate", response_class=HTMLResponse)

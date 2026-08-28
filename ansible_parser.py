@@ -20,49 +20,59 @@ class AnsibleData:
     role_dependencies: dict[str, list[str]] = field(default_factory=dict)
 
 
+def _load_first_role_yaml(
+    repo_path: str,
+    role_name: str,
+    relative_paths: list[str],
+    predicate,
+    error_label: str,
+) -> object:
+    """Lädt die erste passende YAML-Datei einer Rolle (z. B. tasks/main.yml)."""
+    for relative_path in relative_paths:
+        pattern = f"{repo_path}/**/roles/{role_name}/{relative_path}"
+        for file_path in glob.glob(pattern, recursive=True):
+            try:
+                with open(file_path, encoding="utf-8") as f:
+                    content = yaml.safe_load(f)
+                    if content and predicate(content):
+                        return content
+            except (yaml.YAMLError, IOError) as e:
+                logger.warning(f"Konnte {error_label} nicht laden: {file_path} - {e}")
+    return None
+
+
 def find_role_tasks(repo_path: str, role_name: str) -> list[dict]:
     """Sucht die Tasks einer Rolle im roles/ Verzeichnis."""
-    role_paths = [
-        f"{repo_path}/**/roles/{role_name}/tasks/main.yml",
-        f"{repo_path}/**/roles/{role_name}/tasks/main.yaml",
-    ]
-    for pattern in role_paths:
-        for role_file in glob.glob(pattern, recursive=True):
-            try:
-                with open(role_file, encoding="utf-8") as f:
-                    tasks = yaml.safe_load(f)
-                    if tasks and isinstance(tasks, list):
-                        return tasks
-            except (yaml.YAMLError, IOError) as e:
-                logger.warning(f"Konnte Role nicht laden: {role_file} - {e}")
-    return []
+    tasks = _load_first_role_yaml(
+        repo_path, role_name,
+        ["tasks/main.yml", "tasks/main.yaml"],
+        lambda content: isinstance(content, list),
+        "Role",
+    )
+    return tasks or []
 
 
 def find_role_dependencies(repo_path: str, role_name: str) -> list[str]:
     """Sucht die Abhängigkeiten einer Rolle in meta/main.yml."""
-    meta_paths = [
-        f"{repo_path}/**/roles/{role_name}/meta/main.yml",
-        f"{repo_path}/**/roles/{role_name}/meta/main.yaml",
-    ]
-    for pattern in meta_paths:
-        for meta_file in glob.glob(pattern, recursive=True):
-            try:
-                with open(meta_file, encoding="utf-8") as f:
-                    meta = yaml.safe_load(f)
-                    if meta and isinstance(meta, dict):
-                        deps = meta.get("dependencies", [])
-                        result = []
-                        for dep in deps or []:
-                            if isinstance(dep, dict):
-                                name = dep.get("role") or dep.get("name")
-                            else:
-                                name = str(dep)
-                            if name:
-                                result.append(name)
-                        return result
-            except (yaml.YAMLError, IOError) as e:
-                logger.warning(f"Konnte Meta nicht laden: {meta_file} - {e}")
-    return []
+    meta = _load_first_role_yaml(
+        repo_path, role_name,
+        ["meta/main.yml", "meta/main.yaml"],
+        lambda content: isinstance(content, dict),
+        "Meta",
+    )
+    if not meta:
+        return []
+
+    deps = meta.get("dependencies", [])
+    result = []
+    for dep in deps or []:
+        if isinstance(dep, dict):
+            name = dep.get("role") or dep.get("name")
+        else:
+            name = str(dep)
+        if name:
+            result.append(name)
+    return result
 
 
 def load_included_tasks(repo_path: str, task_file: str, base_path: str) -> list[dict]:
@@ -85,6 +95,26 @@ def load_included_tasks(repo_path: str, task_file: str, base_path: str) -> list[
             except (yaml.YAMLError, IOError) as e:
                 logger.warning(f"Konnte Task-Datei nicht laden: {path} - {e}")
     return []
+
+
+def _to_str_list(value: object) -> list | None:
+    """Normalisiert einen Skalar oder eine Liste zu einer Liste (oder None)."""
+    if value is None:
+        return None
+    if isinstance(value, list):
+        return value
+    return [str(value)]
+
+
+def _extract_become(node: dict) -> dict:
+    """Extrahiert become/become_user aus einem Play oder Task."""
+    if not node.get("become"):
+        return {}
+    result = {"become": True}
+    become_user = node.get("become_user")
+    if become_user:
+        result["become_user"] = str(become_user)
+    return result
 
 
 def _parse_yaml_group(groups: dict, group_name: str, content: object) -> None:
@@ -202,19 +232,12 @@ def parse_playbook(pb_path: str, repo_path: str) -> dict:
         }
 
         # Play-Level become/become_user
-        if play.get("become"):
-            play_info["become"] = True
-            become_user = play.get("become_user")
-            if become_user:
-                play_info["become_user"] = str(become_user)
+        play_info.update(_extract_become(play))
 
         # Play-Level tags
-        play_tags = play.get("tags")
+        play_tags = _to_str_list(play.get("tags"))
         if play_tags is not None:
-            if isinstance(play_tags, list):
-                play_info["tags"] = play_tags
-            else:
-                play_info["tags"] = [str(play_tags)]
+            play_info["tags"] = play_tags
 
         # Roles extrahieren
         for role in play.get("roles", []) or []:
@@ -252,27 +275,17 @@ def extract_task_info(task: dict, repo_path: str, base_path: str) -> dict:
     }
 
     # when extrahieren
-    when = task.get("when")
+    when = _to_str_list(task.get("when"))
     if when is not None:
-        if isinstance(when, list):
-            task_info["when"] = when
-        else:
-            task_info["when"] = [str(when)]
+        task_info["when"] = when
 
     # tags extrahieren
-    tags = task.get("tags")
+    tags = _to_str_list(task.get("tags"))
     if tags is not None:
-        if isinstance(tags, list):
-            task_info["tags"] = tags
-        else:
-            task_info["tags"] = [str(tags)]
+        task_info["tags"] = tags
 
     # become extrahieren
-    if task.get("become"):
-        task_info["become"] = True
-        become_user = task.get("become_user")
-        if become_user:
-            task_info["become_user"] = str(become_user)
+    task_info.update(_extract_become(task))
 
     # notify extrahieren
     notify = task.get("notify")

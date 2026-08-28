@@ -2,6 +2,7 @@
 
 from ansible_parser import AnsibleData
 from mermaid_generator import (
+    DiagramBuilder,
     DiagramNodes,
     _add_become_node,
     _add_tag_nodes,
@@ -74,11 +75,9 @@ class TestEscapeLabel:
 
 class TestProcessTask:
     def _run(self, task, parent_id="pb"):
-        lines = []
-        nodes = DiagramNodes()
-        connections = []
-        counter = _process_task(task, parent_id, lines, nodes, connections, 0)
-        return lines, nodes, connections, counter
+        builder = DiagramBuilder()
+        _process_task(task, parent_id, builder)
+        return builder.lines, builder.nodes, builder.connections, builder.task_counter
 
     def test_simple_task(self):
         task = {"name": "Install nginx", "type": "task"}
@@ -292,57 +291,51 @@ class TestBuildTaskLabel:
 class TestAddTagNodes:
     def test_creates_tag_node(self):
         task = {"tags": ["deploy", "web"]}
-        lines = []
-        nodes = DiagramNodes()
-        _add_tag_nodes(task, "task_0", lines, nodes)
-        assert len(nodes.tags) == 1
-        joined = "\n".join(lines)
+        builder = DiagramBuilder()
+        _add_tag_nodes(task, "task_0", builder)
+        assert len(builder.nodes.tags) == 1
+        joined = "\n".join(builder.lines)
         assert "fa:fa-tags deploy, web" in joined
         assert "-.-" in joined
 
     def test_no_tags(self):
         task = {"name": "No tags"}
-        lines = []
-        nodes = DiagramNodes()
-        _add_tag_nodes(task, "task_0", lines, nodes)
-        assert len(nodes.tags) == 0
-        assert lines == []
+        builder = DiagramBuilder()
+        _add_tag_nodes(task, "task_0", builder)
+        assert len(builder.nodes.tags) == 0
+        assert builder.lines == []
 
     def test_single_tag(self):
         task = {"tags": ["setup"]}
-        lines = []
-        nodes = DiagramNodes()
-        _add_tag_nodes(task, "t1", lines, nodes)
-        joined = "\n".join(lines)
+        builder = DiagramBuilder()
+        _add_tag_nodes(task, "t1", builder)
+        joined = "\n".join(builder.lines)
         assert "fa:fa-tags setup" in joined
 
 
 class TestAddBecomeNode:
     def test_creates_become_node(self):
         task = {"become": True, "become_user": "postgres"}
-        lines = []
-        nodes = DiagramNodes()
-        _add_become_node(task, "task_0", lines, nodes)
-        assert len(nodes.becomes) == 1
-        joined = "\n".join(lines)
+        builder = DiagramBuilder()
+        _add_become_node(task, "task_0", builder)
+        assert len(builder.nodes.becomes) == 1
+        joined = "\n".join(builder.lines)
         assert "fa:fa-key postgres" in joined
         assert "-.-" in joined
 
     def test_default_root(self):
         task = {"become": True}
-        lines = []
-        nodes = DiagramNodes()
-        _add_become_node(task, "task_0", lines, nodes)
-        joined = "\n".join(lines)
+        builder = DiagramBuilder()
+        _add_become_node(task, "task_0", builder)
+        joined = "\n".join(builder.lines)
         assert "fa:fa-key root" in joined
 
     def test_no_become(self):
         task = {"name": "No become"}
-        lines = []
-        nodes = DiagramNodes()
-        _add_become_node(task, "task_0", lines, nodes)
-        assert len(nodes.becomes) == 0
-        assert lines == []
+        builder = DiagramBuilder()
+        _add_become_node(task, "task_0", builder)
+        assert len(builder.nodes.becomes) == 0
+        assert builder.lines == []
 
 
 # ============================================================

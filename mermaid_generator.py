@@ -5,7 +5,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from ansible_parser import AnsibleData
+from ansible_parser import AnsibleData, TaskType, get_child_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,27 @@ class DiagramNodes:
     becomes: set = field(default_factory=set)
 
 
+@dataclass
+class DiagramBuilder:
+    """Sammelt Zeilen, Nodes und Verbindungen während der Diagramm-Erzeugung."""
+    lines: list = field(default_factory=list)
+    connections: list = field(default_factory=list)
+    nodes: DiagramNodes = field(default_factory=DiagramNodes)
+    task_counter: int = 0
+
+    def add_line(self, line: str) -> None:
+        self.lines.append(line)
+
+    def add_connection(self, connection: str) -> None:
+        self.connections.append(connection)
+
+    def next_node_id(self, prefix: str, kind: str = "task") -> str:
+        """Erzeugt eine fortlaufend nummerierte Node-ID (z. B. parent_task_3)."""
+        node_id = f"{prefix}_{kind}_{self.task_counter}"
+        self.task_counter += 1
+        return node_id
+
+
 def sanitize(text: str) -> str:
     """Bereinigt Text für Mermaid-Node-IDs."""
     text = text.strip()
@@ -55,117 +76,110 @@ def escape_label(text: object) -> str:
 
 def generate_diagram(data: AnsibleData, layout: str = "LR", repo_path: str = "") -> str:
     """Generiert ein Mermaid-Diagramm aus AnsibleData."""
-    lines = [f"graph {layout}"]
-    nodes = DiagramNodes()
-    connections = []
-    task_counter = 0
+    builder = DiagramBuilder(lines=[f"graph {layout}"])
 
     # === SPALTE 1: Inventory ===
-    lines.append('    subgraph inventory["Inventory"]')
-    lines.append('    direction TB')
+    builder.add_line('    subgraph inventory["Inventory"]')
+    builder.add_line('    direction TB')
 
     for group, hosts in data.groups.items():
         group_id = sanitize(group)
-        nodes.groups.add(group_id)
-        lines.append(f'        {group_id}[["fa:fa-layer-group {group}"]]')
+        builder.nodes.groups.add(group_id)
+        builder.add_line(f'        {group_id}[["fa:fa-layer-group {group}"]]')
 
         for host in hosts:
             host_id = sanitize(host)
-            nodes.hosts.add(host_id)
-            lines.append(f'        {host_id}(("fa:fa-server {host}"))')
-            lines.append(f'        {group_id} --- {host_id}')
+            builder.nodes.hosts.add(host_id)
+            builder.add_line(f'        {host_id}(("fa:fa-server {host}"))')
+            builder.add_line(f'        {group_id} --- {host_id}')
 
-    lines.append('    end')
+    builder.add_line('    end')
 
     # === SPALTE 2: Playbooks ===
-    lines.append('    subgraph playbooks_section["Playbooks"]')
-    lines.append('    direction TB')
+    builder.add_line('    subgraph playbooks_section["Playbooks"]')
+    builder.add_line('    direction TB')
 
     for pb_path, pb_data in data.playbooks.items():
         pb_name = pb_data["name"]
         pb_id = sanitize(pb_name)
-        nodes.playbooks.append(pb_id)
-        lines.append(f'        {pb_id}["fa:fa-book {pb_name}"]')
+        builder.nodes.playbooks.append(pb_id)
+        builder.add_line(f'        {pb_id}["fa:fa-book {pb_name}"]')
 
-        for play_idx, play in enumerate(pb_data["plays"]):
+        for play in pb_data["plays"]:
             hosts_target = play.get("hosts")
             if hosts_target:
                 group_id = sanitize(str(hosts_target))
-                connections.append(f'    {group_id} -->|"runs"| {pb_id}')
+                builder.add_connection(f'    {group_id} -->|"runs"| {pb_id}')
 
             # Play-Level Tags/Become als eigene Nodes
-            _add_tag_nodes(play, pb_id, lines, nodes)
-            _add_become_node(play, pb_id, lines, nodes)
+            _add_tag_nodes(play, pb_id, builder)
+            _add_become_node(play, pb_id, builder)
 
             # Roles verbinden
             for role_name in play["roles"]:
                 role_id = sanitize(f"role_{role_name}")
-                nodes.roles.add(role_id)
-                connections.append(f'    {pb_id} ==>|"uses"| {role_id}')
+                builder.nodes.roles.add(role_id)
+                builder.add_connection(f'    {pb_id} ==>|"uses"| {role_id}')
 
             # Tasks verarbeiten
             for task in play["tasks"]:
-                task_counter = _process_task(
-                    task, pb_id, lines, nodes, connections, task_counter
-                )
+                _process_task(task, pb_id, builder)
 
             # Handlers (nur Node-Erstellung, Verbindungen kommen über notify)
             for handler_name in play["handlers"]:
                 handler_id = sanitize(f"handler_{handler_name}")
-                if handler_id not in nodes.handlers:
-                    nodes.handlers.add(handler_id)
+                if handler_id not in builder.nodes.handlers:
+                    builder.nodes.handlers.add(handler_id)
                     label = escape_label(handler_name)
-                    lines.append(f'        {handler_id}(["fa:fa-bell {label}"])')
+                    builder.add_line(f'        {handler_id}(["fa:fa-bell {label}"])')
 
         # import_playbook-Verbindungen
         for imp_path in pb_data.get("imported_playbooks", []):
             imp_name = os.path.basename(imp_path)
             imp_id = sanitize(imp_name)
-            connections.append(f'    {pb_id} -->|"imports"| {imp_id}')
+            builder.add_connection(f'    {pb_id} -->|"imports"| {imp_id}')
 
-    lines.append('    end')
+    builder.add_line('    end')
 
     # === SPALTE 3: Roles ===
-    lines.append('    subgraph roles_section["Roles"]')
-    lines.append('    direction TB')
+    builder.add_line('    subgraph roles_section["Roles"]')
+    builder.add_line('    direction TB')
 
     for role_name in data.roles:
         role_id = sanitize(f"role_{role_name}")
-        nodes.roles.add(role_id)
-        lines.append(f'        {role_id}{{"fa:fa-cube {role_name}"}}')
+        builder.nodes.roles.add(role_id)
+        builder.add_line(f'        {role_id}{{"fa:fa-cube {role_name}"}}')
 
         # Role-Tasks
-        role_tasks = data.role_tasks.get(role_name, [])
-        for rt in role_tasks:
+        for rt in data.role_tasks.get(role_name, []):
             if not isinstance(rt, dict):
                 continue
-            task_name = rt.get("name", f"task_{task_counter}")
-            rt_task_id = f"{role_id}_task_{task_counter}"
-            label = escape_label(task_name)
-            nodes.tasks.append(rt_task_id)
-            lines.append(f'        {rt_task_id}["{label}"]')
-            lines.append(f'        {role_id} --> {rt_task_id}')
-            task_counter += 1
+            fallback_name = f"task_{builder.task_counter}"
+            rt_task_id = builder.next_node_id(role_id, "task")
+            label = escape_label(rt.get("name", fallback_name))
+            builder.nodes.tasks.append(rt_task_id)
+            builder.add_line(f'        {rt_task_id}["{label}"]')
+            builder.add_line(f'        {role_id} --> {rt_task_id}')
 
     # Role-Dependencies
     for role_name, deps in data.role_dependencies.items():
         role_id = sanitize(f"role_{role_name}")
         for dep in deps:
             dep_id = sanitize(f"role_{dep}")
-            connections.append(f'    {role_id} -->|"depends"| {dep_id}')
+            builder.add_connection(f'    {role_id} -->|"depends"| {dep_id}')
 
-    lines.append('    end')
+    builder.add_line('    end')
 
     # Verbindungen hinzufügen
-    lines.extend(connections)
+    builder.lines.extend(builder.connections)
 
     # Styling
-    lines.extend(STYLES)
+    builder.lines.extend(STYLES)
 
     # Klassen zuweisen
-    _apply_classes(lines, nodes)
+    _apply_classes(builder.lines, builder.nodes)
 
-    return "\n".join(lines)
+    return "\n".join(builder.lines)
 
 
 def _build_task_label(task: dict, base_label: str) -> str:
@@ -180,98 +194,84 @@ def _build_task_label(task: dict, base_label: str) -> str:
     return "<br/>".join(parts)
 
 
-def _add_tag_nodes(task: dict, owner_id: str, lines: list, nodes: DiagramNodes) -> None:
+def _add_tag_nodes(task: dict, owner_id: str, builder: DiagramBuilder) -> None:
     """Erzeugt eigene Tag-Nodes für einen Task/Block."""
     tags = task.get("tags")
     if not tags:
         return
     tag_label = ", ".join(str(t) for t in tags)
     tag_id = f"{owner_id}_tags"
-    nodes.tags.add(tag_id)
-    lines.append(f'        {tag_id}>"fa:fa-tags {escape_label(tag_label)}"]')
-    lines.append(f'        {owner_id} -.- {tag_id}')
+    builder.nodes.tags.add(tag_id)
+    builder.add_line(f'        {tag_id}>"fa:fa-tags {escape_label(tag_label)}"]')
+    builder.add_line(f'        {owner_id} -.- {tag_id}')
 
 
-def _add_become_node(task: dict, owner_id: str, lines: list, nodes: DiagramNodes) -> None:
+def _add_become_node(task: dict, owner_id: str, builder: DiagramBuilder) -> None:
     """Erzeugt einen eigenen Become-Node für einen Task/Block."""
     if not task.get("become"):
         return
     become_user = task.get("become_user", "root")
     become_id = f"{owner_id}_become"
-    nodes.becomes.add(become_id)
-    lines.append(f'        {become_id}(["fa:fa-key {escape_label(become_user)}"])')
-    lines.append(f'        {owner_id} -.- {become_id}')
+    builder.nodes.becomes.add(become_id)
+    builder.add_line(f'        {become_id}(["fa:fa-key {escape_label(become_user)}"])')
+    builder.add_line(f'        {owner_id} -.- {become_id}')
 
 
-def _process_task(
-    task: dict,
-    parent_id: str,
-    lines: list,
-    nodes: DiagramNodes,
-    connections: list,
-    task_counter: int
-) -> int:
+def _process_task(task: dict, parent_id: str, builder: DiagramBuilder) -> None:
     """Verarbeitet einen Task und fügt ihn zum Diagramm hinzu."""
-    task_name = task.get("name", f"task_{task_counter}")
-    task_id = f"{parent_id}_task_{task_counter}"
-    label = escape_label(task_name)
+    task_number = builder.task_counter
+    task_id = builder.next_node_id(parent_id, "task")
+    label = escape_label(task.get("name", f"task_{task_number}"))
 
-    task_type = task.get("type", "task")
+    task_type = task.get("type", TaskType.TASK)
 
-    if task_type == "role":
+    if task_type == TaskType.ROLE:
         role_name = task.get("role_name")
         if role_name:
             role_id = sanitize(f"role_{role_name}")
-            nodes.roles.add(role_id)
-            connections.append(f'    {parent_id} ==> {role_id}')
-        return task_counter + 1
+            builder.nodes.roles.add(role_id)
+            builder.add_connection(f'    {parent_id} ==> {role_id}')
+        return
 
-    if task_type == "include":
+    if task_type == TaskType.INCLUDE:
         include_file = task.get("include_file", "")
         include_id = sanitize(f"include_{os.path.basename(include_file)}")
-        nodes.includes.add(include_id)
-        lines.append(f'        {include_id}[/"{os.path.basename(include_file)}"/]')
-        lines.append(f'        {parent_id} --> {include_id}')
+        builder.nodes.includes.add(include_id)
+        builder.add_line(f'        {include_id}[/"{os.path.basename(include_file)}"/]')
+        builder.add_line(f'        {parent_id} --> {include_id}')
 
         # Eingebundene Tasks verarbeiten
-        for included_task in task.get("included_tasks", []):
-            task_counter = _process_task(
-                included_task, include_id, lines, nodes, connections, task_counter + 1
-            )
-        return task_counter + 1
+        for included_task in get_child_tasks(task):
+            _process_task(included_task, include_id, builder)
+        return
 
-    if task_type == "block":
-        block_id = f"{parent_id}_block_{task_counter}"
+    if task_type == TaskType.BLOCK:
+        block_id = f"{parent_id}_block_{task_number}"
         block_label = _build_task_label(task, label)
-        nodes.tasks.append(block_id)
-        lines.append(f'        {block_id}["{block_label}"]')
-        lines.append(f'        {parent_id} --> {block_id}')
-        _add_tag_nodes(task, block_id, lines, nodes)
-        _add_become_node(task, block_id, lines, nodes)
-        task_counter += 1
-        for bt in task.get("block_tasks", []):
-            task_counter = _process_task(
-                bt, block_id, lines, nodes, connections, task_counter
-            )
-        return task_counter
+        builder.nodes.tasks.append(block_id)
+        builder.add_line(f'        {block_id}["{block_label}"]')
+        builder.add_line(f'        {parent_id} --> {block_id}')
+        _add_tag_nodes(task, block_id, builder)
+        _add_become_node(task, block_id, builder)
+        for bt in get_child_tasks(task):
+            _process_task(bt, block_id, builder)
+        return
 
     # Normaler Task
     full_label = _build_task_label(task, label)
-    nodes.tasks.append(task_id)
-    lines.append(f'        {task_id}["{full_label}"]')
-    lines.append(f'        {parent_id} --> {task_id}')
-    _add_tag_nodes(task, task_id, lines, nodes)
-    _add_become_node(task, task_id, lines, nodes)
+    builder.nodes.tasks.append(task_id)
+    builder.add_line(f'        {task_id}["{full_label}"]')
+    builder.add_line(f'        {parent_id} --> {task_id}')
+    _add_tag_nodes(task, task_id, builder)
+    _add_become_node(task, task_id, builder)
 
     # Notify-Verbindungen
     for handler_name in task.get("notify", []):
         handler_id = sanitize(f"handler_{handler_name}")
-        if handler_id not in nodes.handlers:
-            nodes.handlers.add(handler_id)
-            lines.append(f'        {handler_id}(["fa:fa-bell {escape_label(handler_name)}"])')
-        connections.append(f'    {task_id} -.->|"notifies"| {handler_id}')
-
-    return task_counter + 1
+        if handler_id not in builder.nodes.handlers:
+            builder.nodes.handlers.add(handler_id)
+            builder.add_line(f'        {handler_id}(["fa:fa-bell {escape_label(handler_name)}"])')
+        builder.add_connection(f'    {task_id} -.->|"notifies"| {handler_id}')
 
 
 def _apply_classes(lines: list, nodes: DiagramNodes) -> None:

@@ -125,6 +125,9 @@ async def generate_diagram_route(
     layout: str = Form("LR")
 ):
     """Mermaid-Diagramm generieren."""
+    if layout not in {value for value, _ in LAYOUT_OPTIONS}:
+        layout = "LR"
+
     try:
         # Ansible-Daten parsen
         ansible_data = parse_all(inventory, playbook, repo_path)

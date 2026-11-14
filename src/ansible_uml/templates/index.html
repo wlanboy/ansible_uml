@@ -2,11 +2,23 @@
 <html lang="de">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ansible Visualizer</title>
+    <script>
+        // Vor dem ersten Rendern setzen, damit die Seite nicht im falschen Theme aufblitzt
+        (function () {
+            const theme = localStorage.getItem("theme");
+            if (theme === "light" || theme === "dark") {
+                document.documentElement.dataset.theme = theme;
+            }
+        })();
+    </script>
+    <!-- Font Awesome wird für die Icons in den Diagramm-Nodes (fa:fa-…) gebraucht -->
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/css/all.min.css"
           integrity="sha384-DyZ88mC6Up2uqS4h/KRgHuoeGwBcD4Ng9SiP4dIRy0EXTlnuz47vAwmeGwVChigm"
           crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.min.js"
             integrity="sha384-HHW54r639fK42Ip0coGF3mz8oSiGn0eEoWNTLs75X7H63pLSDBa0Tqs0RwGmLlXE"
             crossorigin="anonymous"></script>
@@ -16,213 +28,181 @@
     <script src="https://cdn.jsdelivr.net/npm/dom-to-image@2.6.0/src/dom-to-image.min.js"
             integrity="sha384-RysQY3rX9C4lxxW/BkxckjTaPur4IpywRSfHxMFIBqrlHyeL7wBtNz+W+10FRSVe"
             crossorigin="anonymous"></script>
-    <script>
-        mermaid.initialize({
-            startOnLoad: false,
-            securityLevel: "strict",
-            maxTextSize: 500000,
-            maxEdges: 5000
-        });
-
-        let panZoom = null;
-        let lastSvg = "";
-
-        function setChecked(name, checked) {
-            document.querySelectorAll(`input[name="${name}"]`).forEach(cb => cb.checked = checked);
-        }
-
-        function diagramSource() {
-            return document.getElementById("mermaid-container").getAttribute("data-diagram");
-        }
-
-        async function renderDiagram(source) {
-            const container = document.getElementById("mermaid-container");
-            try {
-                const { svg } = await mermaid.render("mermaid-svg", source);
-                lastSvg = svg;
-                container.innerHTML = svg;
-            } catch (error) {
-                console.error("Mermaid-Fehler:", error);
-                container.textContent = "Diagramm konnte nicht gerendert werden: " + error;
-                return;
-            }
-            const svgElement = container.querySelector("svg");
-            svgElement.style.maxWidth = "none";
-            svgElement.setAttribute("width", "100%");
-            svgElement.setAttribute("height", "100%");
-            if (panZoom) {
-                panZoom.destroy();
-            }
-            panZoom = svgPanZoom(svgElement, {
-                controlIconsEnabled: true,
-                fit: true,
-                center: true,
-                minZoom: 0.1,
-                maxZoom: 20
-            });
-        }
-
-        function changeLayout(newLayout) {
-            renderDiagram(diagramSource().replace(/^graph \w+/, "graph " + newLayout));
-        }
-
-        function download(filename, href) {
-            const link = document.createElement("a");
-            link.download = filename;
-            link.href = href;
-            link.click();
-        }
-
-        function downloadSVG() {
-            const blob = new Blob([lastSvg], { type: "image/svg+xml" });
-            const url = URL.createObjectURL(blob);
-            download("diagram.svg", url);
-            URL.revokeObjectURL(url);
-        }
-
-        function downloadPNG() {
-            if (panZoom) {
-                panZoom.reset();
-            }
-            domtoimage.toPng(document.getElementById("mermaid-container"))
-                .then(dataUrl => download("diagram.png", dataUrl))
-                .catch(error => {
-                    console.error("Fehler beim Export:", error);
-                    alert("Export fehlgeschlagen. Bitte Diagramm prüfen.");
-                });
-        }
-
-        async function copySource() {
-            const source = diagramSource();
-            try {
-                await navigator.clipboard.writeText(source);
-            } catch (error) {
-                // Fallback ohne Clipboard-API (z. B. kein HTTPS)
-                const textarea = document.createElement("textarea");
-                textarea.value = source;
-                document.body.appendChild(textarea);
-                textarea.select();
-                document.execCommand("copy");
-                textarea.remove();
-            }
-            const status = document.getElementById("copy-status");
-            status.textContent = "Kopiert";
-            setTimeout(() => status.textContent = "", 2000);
-        }
-
-        document.addEventListener("DOMContentLoaded", () => {
-            if (document.getElementById("mermaid-container")) {
-                renderDiagram(diagramSource());
-            }
-        });
-    </script>
-
-    <style>
-        body { font-family: sans-serif; margin: 2em; }
-        h1, h2, h3 { color: #333; }
-        form { margin-bottom: 2em; }
-        button { margin-top: 1em; }
-        input[type="text"] { padding: 0.4em; }
-        fieldset { border: 1px solid #ccc; margin-bottom: 1em; }
-        .selection label { display: block; font-family: monospace; }
-        .filters label { margin-right: 1em; }
-        #mermaid-container { background: #f9f9f9; border: 1px solid #ccc; height: 80vh; overflow: hidden; }
-        .toolbar { margin-bottom: 1em; }
-        .toolbar button { margin-top: 0; }
-        .error-box { background: #fee; border: 1px solid #c00; color: #900; padding: 1em; margin: 1em 0; border-radius: 4px; }
-        .error-box h3 { color: #900; margin-top: 0; }
-    </style>
+    <script src="{{ url_for('static', path='app.js') }}" defer></script>
 </head>
 <body>
+{% set has_selection = inventories or playbooks %}
+{% if diagram %}{% set active = "diagram" %}{% elif has_selection %}{% set active = "selection" %}{% else %}{% set active = "repo" %}{% endif %}
+
+<header class="app-header">
     <h1>Ansible Visualizer</h1>
+    <span class="repo-name" title="{{ repo_input or '' }}">{{ repo_input or '' }}{% if branch %} @ {{ branch }}{% endif %}</span>
+    <button type="button" id="theme-toggle" class="icon theme-toggle" title="Theme wechseln" aria-label="Theme wechseln">
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+        </svg>
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+    </button>
+</header>
 
+<main>
     {% if error %}
-    <div class="error-box">
-        <h3>Fehler</h3>
-        <p>{{ error }}</p>
+    <div class="error-box" role="alert">
+        <div>
+            <strong>Fehler</strong>
+            <p>{{ error }}</p>
+        </div>
     </div>
     {% endif %}
 
-    <!-- Repo-Eingabe -->
-    <form method="post" action="/scan">
-        <label for="repo_input"><strong>Git-URL oder lokaler Pfad:</strong></label><br>
-        <input type="text" name="repo_input" id="repo_input" style="width: 60%;"
-               value="{{ repo_input or '' }}" required>
-        <input type="text" name="branch" id="branch" style="width: 12em;"
-               value="{{ branch or '' }}" placeholder="Branch/Tag (optional)">
-        <button type="submit">Scan starten</button>
-    </form>
+    <nav class="tabs" role="tablist" aria-label="Arbeitsschritte">
+        <button type="button" class="tab" role="tab" id="tab-repo" aria-controls="panel-repo"
+                aria-selected="{{ 'true' if active == 'repo' else 'false' }}"
+                tabindex="{{ 0 if active == 'repo' else -1 }}">
+            <span class="step">1</span> Repository
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-selection" aria-controls="panel-selection"
+                aria-selected="{{ 'true' if active == 'selection' else 'false' }}"
+                tabindex="{{ 0 if active == 'selection' else -1 }}"
+                {% if not has_selection %}disabled{% endif %}>
+            <span class="step">2</span> Auswahl
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-diagram" aria-controls="panel-diagram"
+                aria-selected="{{ 'true' if active == 'diagram' else 'false' }}"
+                tabindex="{{ 0 if active == 'diagram' else -1 }}"
+                {% if not diagram %}disabled{% endif %}>
+            <span class="step">3</span> Diagramm
+        </button>
+    </nav>
 
-    <!-- Auswahl Inventories & Playbooks -->
-    {% if inventories or playbooks %}
-    <form method="post" action="/generate">
-        <input type="hidden" name="repo_path" value="{{ repo_path }}">
-        <input type="hidden" name="repo_input" value="{{ repo_input or '' }}">
-        <input type="hidden" name="branch" value="{{ branch or '' }}">
+    <!-- Schritt 1: Repository -->
+    <section class="tab-panel" role="tabpanel" id="panel-repo" aria-labelledby="tab-repo"
+             {% if active != 'repo' %}hidden{% endif %}>
+        <div class="card">
+            <form method="post" action="/scan" class="repo-form">
+                <div>
+                    <label class="field-label" for="repo_input">Git-URL oder lokaler Pfad</label>
+                    <input type="text" name="repo_input" id="repo_input"
+                           value="{{ repo_input or '' }}" placeholder="https://github.com/org/repo.git" required>
+                </div>
+                <div>
+                    <label class="field-label" for="branch">Branch/Tag</label>
+                    <input type="text" name="branch" id="branch"
+                           value="{{ branch or '' }}" placeholder="optional">
+                </div>
+                <button type="submit" class="primary">Scan starten</button>
+            </form>
+            <p class="hint">Git-Repositories werden flach geklont (nur der letzte Commit) und eine Stunde vorgehalten.</p>
+        </div>
+    </section>
 
-        <fieldset class="selection">
-            <legend>Inventories</legend>
-            {% if inventories %}
-            <button type="button" onclick="setChecked('inventory', true)">Alle auswählen</button>
-            <button type="button" onclick="setChecked('inventory', false)">Alle abwählen</button>
-            {% for inv in inventories %}
-            <label><input type="checkbox" name="inventory" value="{{ inv }}"
-                {% if inv in selected_inventories %}checked{% endif %}> {{ inv }}</label>
-            {% endfor %}
-            {% else %}
-            <p>Keine Inventories gefunden.</p>
-            {% endif %}
-        </fieldset>
+    <!-- Schritt 2: Auswahl Inventories & Playbooks -->
+    <section class="tab-panel" role="tabpanel" id="panel-selection" aria-labelledby="tab-selection"
+             {% if active != 'selection' %}hidden{% endif %}>
+        {% if has_selection %}
+        <form method="post" action="/generate">
+            <input type="hidden" name="repo_path" value="{{ repo_path }}">
+            <input type="hidden" name="repo_input" value="{{ repo_input or '' }}">
+            <input type="hidden" name="branch" value="{{ branch or '' }}">
 
-        <fieldset class="selection">
-            <legend>Playbooks</legend>
-            {% if playbooks %}
-            <button type="button" onclick="setChecked('playbook', true)">Alle auswählen</button>
-            <button type="button" onclick="setChecked('playbook', false)">Alle abwählen</button>
-            {% for pb in playbooks %}
-            <label><input type="checkbox" name="playbook" value="{{ pb }}"
-                {% if pb in selected_playbooks %}checked{% endif %}> {{ pb }}</label>
-            {% endfor %}
-            {% else %}
-            <p>Keine Playbooks gefunden.</p>
-            {% endif %}
-        </fieldset>
+            <div class="selection-grid">
+                <div class="card">
+                    <h2>Inventories <span class="count">({{ inventories | length }})</span>
+                        {% if inventories %}
+                        <span class="actions">
+                            <button type="button" class="small" onclick="setChecked('inventory', true)">Alle auswählen</button>
+                            <button type="button" class="small" onclick="setChecked('inventory', false)">Alle abwählen</button>
+                        </span>
+                        {% endif %}
+                    </h2>
+                    {% if inventories %}
+                    <div class="check-list">
+                        {% for inv in inventories %}
+                        <label><input type="checkbox" name="inventory" value="{{ inv }}"
+                            {% if inv in selected_inventories %}checked{% endif %}> {{ inv }}</label>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="hint">Keine Inventories gefunden.</p>
+                    {% endif %}
+                </div>
 
-        <fieldset class="filters">
-            <legend>Anzeigen</legend>
-            {% for name, label in filter_options %}
-            <label><input type="checkbox" name="{{ name }}" value="true"
-                {% if options[name] %}checked{% endif %}> {{ label }}</label>
-            {% endfor %}
-        </fieldset>
+                <div class="card">
+                    <h2>Playbooks <span class="count">({{ playbooks | length }})</span>
+                        {% if playbooks %}
+                        <span class="actions">
+                            <button type="button" class="small" onclick="setChecked('playbook', true)">Alle auswählen</button>
+                            <button type="button" class="small" onclick="setChecked('playbook', false)">Alle abwählen</button>
+                        </span>
+                        {% endif %}
+                    </h2>
+                    {% if playbooks %}
+                    <div class="check-list">
+                        {% for pb in playbooks %}
+                        <label><input type="checkbox" name="playbook" value="{{ pb }}"
+                            {% if pb in selected_playbooks %}checked{% endif %}> {{ pb }}</label>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="hint">Keine Playbooks gefunden.</p>
+                    {% endif %}
+                </div>
+            </div>
 
-        <label for="layout"><strong>Diagramm-Orientierung:</strong></label>
-        <select name="layout" id="layout">
-            {% for value, label in layout_options %}
-            <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
+            <div class="card">
+                <h2>Darstellung</h2>
+                <div class="options-row">
+                    <div>
+                        <span class="field-label">Anzeigen</span>
+                        <div class="chips">
+                            {% for name, label in filter_options %}
+                            <label class="chip"><input type="checkbox" name="{{ name }}" value="true"
+                                {% if options[name] %}checked{% endif %}> {{ label }}</label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div>
+                        <label class="field-label" for="layout">Orientierung</label>
+                        <select name="layout" id="layout">
+                            {% for value, label in layout_options %}
+                            <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-footer">
+                    <button type="submit" class="primary">Diagramm erstellen</button>
+                </div>
+            </div>
+        </form>
+        {% endif %}
+    </section>
 
-        <button type="submit">Diagramm erstellen</button>
-    </form>
-    {% endif %}
-
-    <!-- Mermaid-Diagramm -->
-    {% if diagram %}
-    <h2>Mermaid Diagramm</h2>
-    <div class="toolbar">
-        <label for="layout-switch"><strong>Orientierung:</strong></label>
-        <select id="layout-switch" onchange="changeLayout(this.value)">
-            {% for value, label in layout_options %}
-            <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-        <button onclick="downloadSVG()">Download SVG</button>
-        <button onclick="downloadPNG()">Download PNG</button>
-        <button onclick="copySource()">Mermaid-Quelltext kopieren</button>
-        <span id="copy-status"></span>
-    </div>
-    <div id="mermaid-container" data-diagram="{{ diagram }}"></div>
-    {% endif %}
+    <!-- Schritt 3: Mermaid-Diagramm -->
+    <section class="tab-panel" role="tabpanel" id="panel-diagram" aria-labelledby="tab-diagram"
+             {% if active != 'diagram' %}hidden{% endif %}>
+        {% if diagram %}
+        <div class="toolbar">
+            <label for="layout-switch">Orientierung</label>
+            <select id="layout-switch" onchange="changeLayout(this.value)">
+                {% for value, label in layout_options %}
+                <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <span class="spacer"></span>
+            <span id="copy-status" aria-live="polite"></span>
+            <button type="button" onclick="copySource()">Mermaid-Quelltext kopieren</button>
+            <button type="button" onclick="downloadSVG()">Download SVG</button>
+            <button type="button" onclick="downloadPNG()">Download PNG</button>
+        </div>
+        <div id="mermaid-container" data-diagram="{{ diagram }}"></div>
+        {% endif %}
+    </section>
+</main>
 </body>
 </html>

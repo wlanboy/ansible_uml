@@ -1,0 +1,343 @@
+/* Ansible Visualizer – eigenes Stylesheet ohne Framework.
+   Farben laufen über light-dark(): ohne data-theme folgt die Seite dem System,
+   data-theme="light" bzw. "dark" auf <html> erzwingt ein Theme. */
+
+:root {
+    color-scheme: light dark;
+
+    --bg:           light-dark(#f4f5f7, #15171c);
+    --surface:      light-dark(#ffffff, #1e2128);
+    --surface-alt:  light-dark(#f8f9fb, #252932);
+    --border:       light-dark(#d9dce3, #343944);
+    --text:         light-dark(#1d2129, #e3e6ec);
+    --text-muted:   light-dark(#5d6573, #9aa2b1);
+    --accent:       light-dark(#1f6feb, #5b9dff);
+    --accent-text:  light-dark(#ffffff, #0d1117);
+    --accent-soft:  light-dark(#e7f0fe, #1c2b44);
+    --focus:        light-dark(#1f6feb, #8ab8ff);
+    --danger:       light-dark(#b42318, #ff8a80);
+    --danger-soft:  light-dark(#fdecea, #3a1f1f);
+    --canvas:       light-dark(#fbfbfc, #1a1d23);
+
+    --radius: 8px;
+    --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4));
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* ---------- Kopfzeile ---------- */
+
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.app-header h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.app-header .repo-name {
+    color: var(--text-muted);
+    font: 0.85rem var(--mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+main {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 1.25rem 1.5rem 2rem;
+}
+
+/* ---------- Buttons und Formularelemente ---------- */
+
+button, .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.45em 0.9em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: var(--surface-alt); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+
+button.small { padding: 0.2em 0.6em; font-size: 0.85rem; }
+
+button.icon {
+    padding: 0.4em;
+    line-height: 0;
+}
+
+input[type="text"], select {
+    padding: 0.45em 0.6em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+input[type="checkbox"] { accent-color: var(--accent); }
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.field-label {
+    display: block;
+    margin-bottom: 0.3rem;
+    font-weight: 600;
+}
+
+/* ---------- Tabs ---------- */
+
+.tabs {
+    display: flex;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1.25rem;
+}
+
+.tab {
+    position: relative;
+    border: none;
+    border-radius: 6px 6px 0 0;
+    background: none;
+    padding: 0.6em 1.1em;
+    color: var(--text-muted);
+}
+
+.tab:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
+
+.tab[aria-selected="true"] {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+}
+
+.tab .step {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    font-size: 0.8em;
+    font-weight: 600;
+}
+
+.tab[aria-selected="true"] .step {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.tab-panel[hidden] { display: none; }
+
+/* ---------- Karten ---------- */
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 1.1rem 1.25rem;
+}
+
+.card + .card { margin-top: 1rem; }
+
+.card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.card h2 .count {
+    color: var(--text-muted);
+    font-weight: 400;
+    font-size: 0.85rem;
+}
+
+.card h2 .actions { margin-left: auto; display: flex; gap: 0.35rem; }
+
+.hint { color: var(--text-muted); margin: 0.5rem 0 0; font-size: 0.9rem; }
+
+/* ---------- Schritt 1: Repository ---------- */
+
+.repo-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14rem auto;
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.repo-form input { width: 100%; }
+
+@media (max-width: 760px) {
+    .repo-form { grid-template-columns: 1fr; }
+}
+
+/* ---------- Schritt 2: Auswahl ---------- */
+
+.selection-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1rem;
+}
+
+.selection-grid .card + .card { margin-top: 0; }
+.selection-grid + .card { margin-top: 1rem; }
+
+.check-list {
+    max-height: 22rem;
+    overflow: auto;
+    margin: 0;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-alt);
+}
+
+.check-list label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.4rem;
+    border-radius: 4px;
+    font: 0.88rem var(--mono);
+    word-break: break-all;
+    cursor: pointer;
+}
+
+.check-list label:hover { background: var(--accent-soft); }
+
+.options-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3em 0.75em;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-alt);
+    cursor: pointer;
+    user-select: none;
+}
+
+.chip:has(input:checked) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.form-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
+/* ---------- Schritt 3: Diagramm ---------- */
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.toolbar .spacer { flex: 1; }
+
+#copy-status { color: var(--text-muted); font-size: 0.9rem; }
+
+#mermaid-container {
+    height: calc(100vh - 15.5rem);
+    min-height: 420px;
+    overflow: hidden;
+    background: var(--canvas);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+/* Steuerelemente von svg-pan-zoom ans Theme anpassen */
+#mermaid-container .svg-pan-zoom-control-background { fill: var(--surface); opacity: 0.9; }
+#mermaid-container .svg-pan-zoom-control-element { fill: var(--text-muted); }
+
+/* ---------- Fehlermeldung ---------- */
+
+.error-box {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--danger);
+    border-left-width: 4px;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.error-box strong { display: block; }
+.error-box p { margin: 0.15rem 0 0; color: var(--text); word-break: break-word; }
+
+/* ---------- Theme-Schalter ---------- */
+
+.theme-toggle .icon-sun { display: none; }
+:root[data-effective-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-effective-theme="dark"] .theme-toggle .icon-moon { display: none; }

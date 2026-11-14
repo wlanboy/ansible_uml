@@ -1,6 +1,13 @@
-"""Startskript für `uv run main.py`."""
+"""Startskript für `uv run main.py`: startet die Web-Oberfläche.
 
-from ansible_uml.cli import main
+Die Kommandozeile ohne Webserver bleibt über `ansible-uml` bzw. `python -m ansible_uml` erreichbar.
+"""
+
+import uvicorn
+
+from ansible_uml.web import app
+
+__all__ = ["app"]
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("ansible_uml.web:app", host="127.0.0.1", port=8000, reload=True)

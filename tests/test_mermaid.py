@@ -1,6 +1,5 @@
 """Tests für mermaid_generator.py."""
 
-from ansible_uml.parser import AnsibleData, PlayInfo, parse_host_patterns
 from ansible_uml.mermaid import (
     DiagramBuilder,
     DiagramNodes,
@@ -13,6 +12,8 @@ from ansible_uml.mermaid import (
     generate_diagram,
     sanitize,
 )
+from ansible_uml.parser import AnsibleData, PlayInfo, parse_host_patterns
+
 
 def make_play(hosts: object = "all", **fields) -> PlayInfo:
     """Play-Dict mit allen Pflichtfeldern; fields überschreibt Defaults."""

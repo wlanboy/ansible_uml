@@ -1,0 +1,125 @@
+"""Tests für die FastAPI-Routen."""
+
+import os
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ansible_uml.web import app
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def _generate(client, repo, **extra):
+    data = {
+        "repo_path": repo,
+        "repo_input": repo,
+        "inventory": ["inventory/production.yml"],
+        "playbook": ["playbooks/web.yml"],
+        "layout": "TD",
+        "show_hosts": "true",
+        "show_tasks": "true",
+        "show_handlers": "true",
+        "show_tags": "true",
+        "show_become": "true",
+    }
+    data.update(extra)
+    return client.post("/generate", data=data)
+
+
+def test_index(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Scan starten" in response.text
+
+
+def test_scan_lists_relative_paths(client, sample_repo):
+    response = client.post("/scan", data={"repo_input": sample_repo})
+    assert response.status_code == 200
+    assert 'value="inventory/production.yml"' in response.text
+    assert 'value="playbooks/web.yml"' in response.text
+    # Eingabe bleibt vorbelegt
+    assert f'value="{sample_repo}"' in response.text
+
+
+def test_scan_unknown_repo_shows_error(client, tmp_path):
+    response = client.post("/scan", data={"repo_input": f"file://{tmp_path}/missing"})
+    assert response.status_code == 200
+    assert "Git-Fehler" in response.text
+
+
+def test_scan_empty_repo(client, tmp_path):
+    response = client.post("/scan", data={"repo_input": str(tmp_path)})
+    assert "Keine Inventories oder Playbooks gefunden" in response.text
+
+
+def test_generate_renders_diagram_and_keeps_selection(client, sample_repo):
+    response = _generate(client, sample_repo)
+    assert response.status_code == 200
+    assert 'id="mermaid-container"' in response.text
+    assert "graph TD" in response.text
+    # Auswahl bleibt erhalten und angehakt
+    assert re.search(r'value="playbooks/web.yml"\s+checked', response.text)
+    assert re.search(r'value="playbooks/site.yml"\s+>', response.text)
+    assert re.search(r'<option value="TD" selected>', response.text)
+
+
+def test_generate_without_selection_is_no_422(client, sample_repo):
+    response = client.post("/generate", data={"repo_path": sample_repo})
+    assert response.status_code == 200
+    assert "mindestens ein Inventory oder Playbook" in response.text
+
+
+def test_generate_playbook_only(client, sample_repo):
+    response = _generate(client, sample_repo, inventory=[])
+    assert 'id="mermaid-container"' in response.text
+
+
+def test_generate_invalid_layout_falls_back(client, sample_repo):
+    response = _generate(client, sample_repo, layout="XX")
+    assert "graph LR" in response.text
+
+
+def test_generate_filters(client, sample_repo):
+    response = client.post("/generate", data={
+        "repo_path": sample_repo,
+        "inventory": ["inventory/production.yml"],
+        "playbook": ["playbooks/web.yml"],
+    })
+    # alle Filter abgewählt: keine Hosts, Tasks, Tags
+    assert "fa:fa-server" not in response.text
+    assert "fa:fa-tags" not in response.text
+    assert "Common task" not in response.text
+
+
+def test_generate_expired_clone(client):
+    cache_dir = client.app.state.repo_cache.base_dir
+    response = client.post("/generate", data={
+        "repo_path": os.path.join(cache_dir, "gone"),
+        "playbook": ["x.yml"],
+    })
+    assert "Klon ist abgelaufen" in response.text
+
+
+def test_generate_missing_repo(client, tmp_path):
+    response = client.post("/generate", data={"repo_path": str(tmp_path / "nope"), "playbook": ["x.yml"]})
+    assert "Repository nicht gefunden" in response.text
+
+
+def test_generate_invalid_yaml_shows_error(client, sample_repo):
+    with open(os.path.join(sample_repo, "playbooks", "broken.yml"), "w") as f:
+        f.write("- hosts: all\n  tasks: [\n")
+    response = _generate(client, sample_repo, playbook=["playbooks/broken.yml"])
+    assert "Ungültiges YAML" in response.text
+
+
+def test_cache_dir_removed_on_shutdown():
+    with TestClient(app) as c:
+        cache_dir = c.app.state.repo_cache.base_dir
+        assert os.path.isdir(cache_dir)
+    assert not os.path.exists(cache_dir)

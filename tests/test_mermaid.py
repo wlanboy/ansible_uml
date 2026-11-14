@@ -1,7 +1,7 @@
 """Tests für mermaid_generator.py."""
 
-from ansible_parser import AnsibleData
-from mermaid_generator import (
+from ansible_uml.parser import AnsibleData, PlayInfo, parse_host_patterns
+from ansible_uml.mermaid import (
     DiagramBuilder,
     DiagramNodes,
     _add_become_node,
@@ -13,6 +13,21 @@ from mermaid_generator import (
     generate_diagram,
     sanitize,
 )
+
+def make_play(hosts: object = "all", **fields) -> PlayInfo:
+    """Play-Dict mit allen Pflichtfeldern; fields überschreibt Defaults."""
+    play: PlayInfo = {
+        "hosts": hosts,
+        "host_patterns": parse_host_patterns(hosts),
+        "roles": [],
+        "tasks": [],
+        "handlers": [],
+        "handler_listen": {},
+        "role_entry_points": {},
+    }
+    play.update(fields)  # type: ignore[typeddict-item]
+    return play
+
 
 # ============================================================
 # sanitize
@@ -60,7 +75,13 @@ class TestEscapeLabel:
         assert escape_label("hello world") == "hello world"
 
     def test_double_quotes_escaped(self):
-        assert escape_label('say "hello"') == "say 'hello'"
+        assert escape_label('say "hello"') == "say #quot;hello#quot;"
+
+    def test_html_and_hash_escaped(self):
+        assert escape_label("<b>#1</b>") == "#lt;b#gt;#35;1#lt;/b#gt;"
+
+    def test_backtick_escaped(self):
+        assert escape_label("`md`") == "#96;md#96;"
 
     def test_non_string_input(self):
         assert escape_label(42) == "42"
@@ -77,7 +98,7 @@ class TestProcessTask:
     def _run(self, task, parent_id="pb"):
         builder = DiagramBuilder()
         _process_task(task, parent_id, builder)
-        return builder.lines, builder.nodes, builder.connections, builder.task_counter
+        return builder.lines, builder.nodes, builder.connections, builder.counter
 
     def test_simple_task(self):
         task = {"name": "Install nginx", "type": "task"}
@@ -88,10 +109,9 @@ class TestProcessTask:
 
     def test_role_task(self):
         task = {"name": "Apply nginx", "type": "role", "role_name": "nginx"}
-        _lines, nodes, connections, counter = self._run(task)
-        assert counter == 1
-        assert sanitize("role_nginx") in nodes.roles
-        assert any("==>" in c for c in connections)
+        _lines, _nodes, connections, counter = self._run(task)
+        assert counter == 0
+        assert connections == ["    pb ==> role_nginx"]
 
     def test_include_task(self):
         task = {
@@ -153,9 +173,8 @@ class TestProcessTask:
                 {"name": "Apply role", "type": "role", "role_name": "webapp"}
             ]
         }
-        _lines, nodes, connections, _counter = self._run(task)
-        assert sanitize("role_webapp") in nodes.roles
-        assert any("==>" in c for c in connections)
+        _lines, _nodes, connections, _counter = self._run(task)
+        assert any("==> role_webapp" in c for c in connections)
 
     def test_counter_increments(self):
         task = {"name": "Task", "type": "task"}
@@ -164,10 +183,9 @@ class TestProcessTask:
 
     def test_role_task_without_role_name(self):
         task = {"name": "Unnamed role", "type": "role"}
-        _lines, nodes, connections, counter = self._run(task)
-        assert counter == 1
+        _lines, _nodes, connections, counter = self._run(task)
+        assert counter == 0
         assert len(connections) == 0
-        assert len(nodes.roles) == 0
 
     def test_task_with_when(self):
         task = {"name": "Conditional", "type": "task", "when": ["ansible_os == 'Debian'"]}
@@ -348,9 +366,9 @@ class TestApplyClasses:
         nodes = DiagramNodes(
             groups={"g1"},
             hosts={"h1"},
-            playbooks=["pb1"],
+            playbooks={"pb1"},
             roles={"r1"},
-            tasks=["t1"],
+            tasks={"t1"},
             handlers={"hd1"},
             includes={"i1"},
             tags={"tag1"},
@@ -397,12 +415,7 @@ class TestGenerateDiagram:
             "/tmp/deploy.yml": {
                 "name": "deploy.yml",
                 "path": "/tmp/deploy.yml",
-                "plays": [{
-                    "hosts": "webservers",
-                    "roles": ["nginx"],
-                    "tasks": [],
-                    "handlers": []
-                }],
+                "plays": [make_play(hosts="webservers", roles=["nginx"])],
                 "imported_playbooks": []
             }
         }

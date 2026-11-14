@@ -6,7 +6,8 @@ import tempfile
 import pytest
 import yaml
 
-from ansible_parser import (
+from ansible_uml.parser import (
+    Inventory,
     ParseContext,
     _collect_roles_from_tasks,
     _parse_yaml_group,
@@ -50,13 +51,14 @@ def _write_text(path, text):
 
 class TestParseYamlGroup:
     def test_flat_hosts(self):
-        groups = {}
+        inv = Inventory()
         content = {"hosts": {"web1": {}, "web2": {}}}
-        _parse_yaml_group(groups, "webservers", content)
+        _parse_yaml_group(inv, "webservers", content)
+        groups = inv.groups
         assert groups == {"webservers": ["web1", "web2"]}
 
     def test_children_recursive(self):
-        groups = {}
+        inv = Inventory()
         content = {
             "children": {
                 "webservers": {
@@ -71,24 +73,27 @@ class TestParseYamlGroup:
                 }
             }
         }
-        _parse_yaml_group(groups, "all", content)
+        _parse_yaml_group(inv, "all", content)
+        groups = inv.groups
         assert groups["all"] == []
         assert groups["webservers"] == ["web1"]
         assert groups["databases"] == []
         assert groups["mysql"] == ["db1"]
 
     def test_none_content(self):
-        groups = {}
-        _parse_yaml_group(groups, "empty", None)
+        inv = Inventory()
+        _parse_yaml_group(inv, "empty", None)
+        groups = inv.groups
         assert groups == {"empty": []}
 
     def test_non_dict_content(self):
-        groups = {}
-        _parse_yaml_group(groups, "broken", "not a dict")
+        inv = Inventory()
+        _parse_yaml_group(inv, "broken", "not a dict")
+        groups = inv.groups
         assert groups == {"broken": []}
 
     def test_hosts_and_children_combined(self):
-        groups = {}
+        inv = Inventory()
         content = {
             "hosts": {"parent_host": {}},
             "children": {
@@ -97,7 +102,8 @@ class TestParseYamlGroup:
                 }
             }
         }
-        _parse_yaml_group(groups, "parent", content)
+        _parse_yaml_group(inv, "parent", content)
+        groups = inv.groups
         assert groups["parent"] == ["parent_host"]
         assert groups["child_group"] == ["child_host"]
 
@@ -111,7 +117,7 @@ class TestParseIniInventory:
         ini = "[webservers]\nweb1.example.com\nweb2.example.com\n\n[databases]\ndb1.example.com\n"
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["webservers"] == ["web1.example.com", "web2.example.com"]
         assert groups["databases"] == ["db1.example.com"]
 
@@ -119,7 +125,7 @@ class TestParseIniInventory:
         ini = "[webservers]\nweb1 ansible_port=2222 ansible_host=10.0.0.1\n"
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["webservers"] == ["web1"]
 
     def test_children_section(self, tmp_dir):
@@ -130,7 +136,7 @@ class TestParseIniInventory:
         )
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["production"] == []
         assert groups["webservers"] == ["web1"]
         assert groups["databases"] == ["db1"]
@@ -139,21 +145,21 @@ class TestParseIniInventory:
         ini = "[webservers]\nweb1\n\n[webservers:vars]\nhttp_port=80\n"
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["webservers"] == ["web1"]
 
     def test_comments_and_empty_lines(self, tmp_dir):
         ini = "# Kommentar\n; Auch ein Kommentar\n\n[webservers]\n# Kommentar\nweb1\n\n"
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["webservers"] == ["web1"]
 
     def test_empty_group(self, tmp_dir):
         ini = "[empty_group]\n\n[webservers]\nweb1\n"
         path = os.path.join(tmp_dir, "hosts")
         _write_text(path, ini)
-        groups = parse_ini_inventory(path)
+        groups = parse_ini_inventory(path).groups
         assert groups["empty_group"] == []
         assert groups["webservers"] == ["web1"]
 
@@ -167,7 +173,7 @@ class TestParseInventory:
         inv = {"webservers": {"hosts": {"web1": {}, "web2": {}}}}
         path = os.path.join(tmp_dir, "inventory.yml")
         _write_yaml(path, inv)
-        groups = parse_inventory(path)
+        groups = parse_inventory(path).groups
         assert set(groups["webservers"]) == {"web1", "web2"}
 
     def test_yaml_with_children(self, tmp_dir):
@@ -181,7 +187,7 @@ class TestParseInventory:
         }
         path = os.path.join(tmp_dir, "inventory.yml")
         _write_yaml(path, inv)
-        groups = parse_inventory(path)
+        groups = parse_inventory(path).groups
         assert groups["all"] == []
         assert groups["webservers"] == ["web1"]
         assert groups["databases"] == ["db1"]
@@ -190,20 +196,20 @@ class TestParseInventory:
         ini = "[webservers]\nweb1\nweb2\n"
         path = os.path.join(tmp_dir, "hosts.ini")
         _write_text(path, ini)
-        groups = parse_inventory(path)
+        groups = parse_inventory(path).groups
         assert groups["webservers"] == ["web1", "web2"]
 
     def test_yaml_empty_inventory(self, tmp_dir):
         path = os.path.join(tmp_dir, "empty.yml")
         _write_text(path, "")
-        groups = parse_inventory(path)
+        groups = parse_inventory(path).groups
         assert groups == {}
 
     def test_yaml_group_without_hosts(self, tmp_dir):
         inv = {"webservers": {"vars": {"http_port": 80}}}
         path = os.path.join(tmp_dir, "inventory.yml")
         _write_yaml(path, inv)
-        groups = parse_inventory(path)
+        groups = parse_inventory(path).groups
         assert groups["webservers"] == []
 
 
@@ -221,6 +227,11 @@ class TestExtractTaskInfo:
     def test_unnamed_task(self):
         task = {"debug": {"msg": "hello"}}
         info = extract_task_info(task, ParseContext("/tmp", "/tmp/pb.yml"))
+        assert info["name"] == "debug"
+        assert info["module"] == "debug"
+
+    def test_task_without_module(self):
+        info = extract_task_info({"when": "x"}, ParseContext("/tmp", "/tmp/pb.yml"))
         assert info["name"] == "unnamed_task"
 
     def test_notify_string(self):
@@ -768,7 +779,7 @@ class TestParsePlaybook:
         path = os.path.join(tmp_dir, "pb.yml")
         _write_yaml(path, pb)
         result = parse_playbook(path, tmp_dir)
-        assert result["plays"][0]["handlers"] == ["unnamed_handler"]
+        assert result["plays"][0]["handlers"] == ["service"]
 
 
 # ============================================================

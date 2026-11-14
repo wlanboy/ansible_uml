@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>Ansible Visualizer</title>
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/css/all.min.css"
+          integrity="sha384-DyZ88mC6Up2uqS4h/KRgHuoeGwBcD4Ng9SiP4dIRy0EXTlnuz47vAwmeGwVChigm"
+          crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"
+            integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2"
+            crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"
+            integrity="sha384-GGX4llYprEPGp9w5caepn95YWAEflHnsA5ewt+Y+cBEb95og5cXKllnWKSELlzbx"
+            crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dom-to-image@2.6.0/src/dom-to-image.min.js"
+            integrity="sha384-RysQY3rX9C4lxxW/BkxckjTaPur4IpywRSfHxMFIBqrlHyeL7wBtNz+W+10FRSVe"
+            crossorigin="anonymous"></script>
+    <script>
+        mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "strict",
+            maxTextSize: 500000,
+            maxEdges: 5000
+        });
+
+        let panZoom = null;
+        let lastSvg = "";
+
+        function setChecked(name, checked) {
+            document.querySelectorAll(`input[name="${name}"]`).forEach(cb => cb.checked = checked);
+        }
+
+        function diagramSource() {
+            return document.getElementById("mermaid-container").getAttribute("data-diagram");
+        }
+
+        async function renderDiagram(source) {
+            const container = document.getElementById("mermaid-container");
+            try {
+                const { svg } = await mermaid.render("mermaid-svg", source);
+                lastSvg = svg;
+                container.innerHTML = svg;
+            } catch (error) {
+                console.error("Mermaid-Fehler:", error);
+                container.textContent = "Diagramm konnte nicht gerendert werden: " + error;
+                return;
+            }
+            const svgElement = container.querySelector("svg");
+            svgElement.style.maxWidth = "none";
+            svgElement.setAttribute("width", "100%");
+            svgElement.setAttribute("height", "100%");
+            if (panZoom) {
+                panZoom.destroy();
+            }
+            panZoom = svgPanZoom(svgElement, {
+                controlIconsEnabled: true,
+                fit: true,
+                center: true,
+                minZoom: 0.1,
+                maxZoom: 20
+            });
+        }
+
+        function changeLayout(newLayout) {
+            renderDiagram(diagramSource().replace(/^graph \w+/, "graph " + newLayout));
+        }
+
+        function download(filename, href) {
+            const link = document.createElement("a");
+            link.download = filename;
+            link.href = href;
+            link.click();
+        }
+
+        function downloadSVG() {
+            const blob = new Blob([lastSvg], { type: "image/svg+xml" });
+            const url = URL.createObjectURL(blob);
+            download("diagram.svg", url);
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadPNG() {
+            if (panZoom) {
+                panZoom.reset();
+            }
+            domtoimage.toPng(document.getElementById("mermaid-container"))
+                .then(dataUrl => download("diagram.png", dataUrl))
+                .catch(error => {
+                    console.error("Fehler beim Export:", error);
+                    alert("Export fehlgeschlagen. Bitte Diagramm prüfen.");
+                });
+        }
+
+        async function copySource() {
+            const source = diagramSource();
+            try {
+                await navigator.clipboard.writeText(source);
+            } catch (error) {
+                // Fallback ohne Clipboard-API (z. B. kein HTTPS)
+                const textarea = document.createElement("textarea");
+                textarea.value = source;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand("copy");
+                textarea.remove();
+            }
+            const status = document.getElementById("copy-status");
+            status.textContent = "Kopiert";
+            setTimeout(() => status.textContent = "", 2000);
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (document.getElementById("mermaid-container")) {
+                renderDiagram(diagramSource());
+            }
+        });
+    </script>
+
+    <style>
+        body { font-family: sans-serif; margin: 2em; }
+        h1, h2, h3 { color: #333; }
+        form { margin-bottom: 2em; }
+        button { margin-top: 1em; }
+        input[type="text"] { padding: 0.4em; }
+        fieldset { border: 1px solid #ccc; margin-bottom: 1em; }
+        .selection label { display: block; font-family: monospace; }
+        .filters label { margin-right: 1em; }
+        #mermaid-container { background: #f9f9f9; border: 1px solid #ccc; height: 80vh; overflow: hidden; }
+        .toolbar { margin-bottom: 1em; }
+        .toolbar button { margin-top: 0; }
+        .error-box { background: #fee; border: 1px solid #c00; color: #900; padding: 1em; margin: 1em 0; border-radius: 4px; }
+        .error-box h3 { color: #900; margin-top: 0; }
+    </style>
+</head>
+<body>
+    <h1>Ansible Visualizer</h1>
+
+    {% if error %}
+    <div class="error-box">
+        <h3>Fehler</h3>
+        <p>{{ error }}</p>
+    </div>
+    {% endif %}
+
+    <!-- Repo-Eingabe -->
+    <form method="post" action="/scan">
+        <label for="repo_input"><strong>Git-URL oder lokaler Pfad:</strong></label><br>
+        <input type="text" name="repo_input" id="repo_input" style="width: 60%;"
+               value="{{ repo_input or '' }}" required>
+        <input type="text" name="branch" id="branch" style="width: 12em;"
+               value="{{ branch or '' }}" placeholder="Branch/Tag (optional)">
+        <button type="submit">Scan starten</button>
+    </form>
+
+    <!-- Auswahl Inventories & Playbooks -->
+    {% if inventories or playbooks %}
+    <form method="post" action="/generate">
+        <input type="hidden" name="repo_path" value="{{ repo_path }}">
+        <input type="hidden" name="repo_input" value="{{ repo_input or '' }}">
+        <input type="hidden" name="branch" value="{{ branch or '' }}">
+
+        <fieldset class="selection">
+            <legend>Inventories</legend>
+            {% if inventories %}
+            <button type="button" onclick="setChecked('inventory', true)">Alle auswählen</button>
+            <button type="button" onclick="setChecked('inventory', false)">Alle abwählen</button>
+            {% for inv in inventories %}
+            <label><input type="checkbox" name="inventory" value="{{ inv }}"
+                {% if inv in selected_inventories %}checked{% endif %}> {{ inv }}</label>
+            {% endfor %}
+            {% else %}
+            <p>Keine Inventories gefunden.</p>
+            {% endif %}
+        </fieldset>
+
+        <fieldset class="selection">
+            <legend>Playbooks</legend>
+            {% if playbooks %}
+            <button type="button" onclick="setChecked('playbook', true)">Alle auswählen</button>
+            <button type="button" onclick="setChecked('playbook', false)">Alle abwählen</button>
+            {% for pb in playbooks %}
+            <label><input type="checkbox" name="playbook" value="{{ pb }}"
+                {% if pb in selected_playbooks %}checked{% endif %}> {{ pb }}</label>
+            {% endfor %}
+            {% else %}
+            <p>Keine Playbooks gefunden.</p>
+            {% endif %}
+        </fieldset>
+
+        <fieldset class="filters">
+            <legend>Anzeigen</legend>
+            {% for name, label in filter_options %}
+            <label><input type="checkbox" name="{{ name }}" value="true"
+                {% if options[name] %}checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+        </fieldset>
+
+        <label for="layout"><strong>Diagramm-Orientierung:</strong></label>
+        <select name="layout" id="layout">
+            {% for value, label in layout_options %}
+            <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit">Diagramm erstellen</button>
+    </form>
+    {% endif %}
+
+    <!-- Mermaid-Diagramm -->
+    {% if diagram %}
+    <h2>Mermaid Diagramm</h2>
+    <div class="toolbar">
+        <label for="layout-switch"><strong>Orientierung:</strong></label>
+        <select id="layout-switch" onchange="changeLayout(this.value)">
+            {% for value, label in layout_options %}
+            <option value="{{ value }}" {% if value == layout %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button onclick="downloadSVG()">Download SVG</button>
+        <button onclick="downloadPNG()">Download PNG</button>
+        <button onclick="copySource()">Mermaid-Quelltext kopieren</button>
+        <span id="copy-status"></span>
+    </div>
+    <div id="mermaid-container" data-diagram="{{ diagram }}"></div>
+    {% endif %}
+</body>
+</html>

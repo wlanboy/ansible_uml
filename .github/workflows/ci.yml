@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: uv sync --locked
+      - name: ruff
+        run: uv run ruff check .
+      - name: pyright
+        run: uv run pyright
+      - name: pytest (inkl. Mermaid-Validierung)
+        run: |
+          npm install --global @mermaid-js/mermaid-cli
+          uv run pytest -v
+        env:
+          MMDC: mmdc
+      - name: Beispiel-Diagramm erzeugen
+        run: uv run ansible-uml tests/fixtures/sample_repo -o sample.mmd
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sample-diagram
+          path: sample.mmd

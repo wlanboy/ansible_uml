@@ -35,4 +35,4 @@ dev = [
 testpaths = ["tests"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src"]

@@ -1,0 +1,2 @@
+- name: Legacy role task
+  ansible.builtin.ping:

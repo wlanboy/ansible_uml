@@ -1,0 +1,3 @@
+- name: Loop task
+  ansible.builtin.ping:
+- ansible.builtin.include_tasks: common.yml

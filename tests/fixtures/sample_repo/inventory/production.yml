@@ -1,0 +1,22 @@
+all:
+  children:
+    web:
+      hosts:
+        web1:
+        web[01:02].example.com:
+    db:
+      hosts:
+        db1:
+    end:
+      hosts:
+        end1:
+    web.prod:
+      hosts:
+        wp1:
+    web_prod:
+      hosts:
+        wp2:
+    prod:
+      children:
+        web:
+        db:

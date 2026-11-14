@@ -1,0 +1,11 @@
+- name: Nginx block
+  block:
+    - name: Install nginx
+      ansible.builtin.package:
+        name: nginx
+      notify: reload nginx
+  rescue:
+    - name: Report failure
+      ansible.builtin.debug:
+        msg: failed
+- ansible.builtin.import_tasks: extra.yml

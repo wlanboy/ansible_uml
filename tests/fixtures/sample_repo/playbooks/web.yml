@@ -1,0 +1,26 @@
+- name: Webserver
+  hosts: web:&prod:!end
+  become: true
+  tags: [web]
+  roles:
+    - nginx
+    - role: nginx
+      tasks_from: setup
+    - community.general.foo
+  tasks:
+    - ansible.builtin.include_tasks: tasks/common.yml
+    - ansible.builtin.include_role:
+        name: legacy
+    - ansible.builtin.debug:
+        msg: unnamed
+    - name: 'Deploy "app" <v2> #1'
+      ansible.builtin.copy:
+        src: app
+        dest: /opt/app
+      notify: web changed
+  handlers:
+    - name: restart app
+      listen: web changed
+      ansible.builtin.service:
+        name: app
+        state: restarted

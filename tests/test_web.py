@@ -123,3 +123,30 @@ def test_cache_dir_removed_on_shutdown():
         cache_dir = c.app.state.repo_cache.base_dir
         assert os.path.isdir(cache_dir)
     assert not os.path.exists(cache_dir)
+
+
+def _selected_tab(html):
+    match = re.search(r'id="tab-(\w+)"[^>]*aria-selected="true"', html)
+    return match.group(1) if match else None
+
+
+def test_static_assets_served(client):
+    for path in ("/static/style.css", "/static/app.js"):
+        response = client.get(path)
+        assert response.status_code == 200
+    assert "/static/style.css" in client.get("/").text
+
+
+def test_tabs_follow_workflow(client, sample_repo):
+    start = client.get("/").text
+    assert _selected_tab(start) == "repo"
+    assert re.search(r'id="tab-selection"[^>]*\sdisabled', start)
+    assert re.search(r'id="panel-selection"[^>]*\shidden', start)
+
+    scanned = client.post("/scan", data={"repo_input": sample_repo}).text
+    assert _selected_tab(scanned) == "selection"
+    assert re.search(r'id="tab-diagram"[^>]*\sdisabled', scanned)
+
+    generated = _generate(client, sample_repo).text
+    assert _selected_tab(generated) == "diagram"
+    assert not re.search(r'id="panel-diagram"[^>]*\shidden', generated)

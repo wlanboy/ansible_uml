@@ -10,4 +10,4 @@ from ansible_uml.web import app
 __all__ = ["app"]
 
 if __name__ == "__main__":
-    uvicorn.run("ansible_uml.web:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run("ansible_uml.web:app", host="127.0.0.1", port=8200, reload=True)

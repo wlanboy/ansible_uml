@@ -20,17 +20,17 @@ LAYOUTS = ("TD", "LR", "BT", "RL")
 
 # Styles für verschiedene Node-Typen
 STYLES = [
-    "classDef groupClass fill:#e1f5fe,stroke:#01579b,stroke-width:2px",
-    "classDef hostClass fill:#fff3e0,stroke:#e65100,stroke-width:1px",
-    "classDef playbookClass fill:#e8f5e9,stroke:#1b5e20,stroke-width:3px",
-    "classDef roleClass fill:#f3e5f5,stroke:#4a148c,stroke-width:2px",
-    "classDef externalRoleClass fill:#f5f5f5,stroke:#4a148c,stroke-width:1px,stroke-dasharray: 5 5",
-    "classDef taskClass fill:#fafafa,stroke:#616161,stroke-width:1px",
-    "classDef handlerClass fill:#fff8e1,stroke:#ff6f00,stroke-width:1px,stroke-dasharray: 5 5",
-    "classDef includeClass fill:#e0f2f1,stroke:#00695c,stroke-width:1px",
-    "classDef tagClass fill:#e8eaf6,stroke:#283593,stroke-width:1px,stroke-dasharray: 3 3",
-    "classDef becomeClass fill:#fce4ec,stroke:#b71c1c,stroke-width:1px,stroke-dasharray: 3 3",
-    "classDef patternClass fill:#ffffff,stroke:#01579b,stroke-width:1px,stroke-dasharray: 5 5",
+    "classDef groupClass fill:#e1f5fe,stroke:#01579b,stroke-width:2px,color:#212121",
+    "classDef hostClass fill:#fff3e0,stroke:#e65100,stroke-width:1px,color:#212121",
+    "classDef playbookClass fill:#e8f5e9,stroke:#1b5e20,stroke-width:3px,color:#212121",
+    "classDef roleClass fill:#f3e5f5,stroke:#4a148c,stroke-width:2px,color:#212121",
+    "classDef externalRoleClass fill:#f5f5f5,stroke:#4a148c,stroke-width:1px,stroke-dasharray: 5 5,color:#212121",
+    "classDef taskClass fill:#fafafa,stroke:#616161,stroke-width:1px,color:#212121",
+    "classDef handlerClass fill:#fff8e1,stroke:#ff6f00,stroke-width:1px,stroke-dasharray: 5 5,color:#212121",
+    "classDef includeClass fill:#e0f2f1,stroke:#00695c,stroke-width:1px,color:#212121",
+    "classDef tagClass fill:#e8eaf6,stroke:#283593,stroke-width:1px,stroke-dasharray: 3 3,color:#212121",
+    "classDef becomeClass fill:#fce4ec,stroke:#b71c1c,stroke-width:1px,stroke-dasharray: 3 3,color:#212121",
+    "classDef patternClass fill:#ffffff,stroke:#01579b,stroke-width:1px,stroke-dasharray: 5 5,color:#212121",
 ]
 
 # Edge-Labels je Operator im hosts:-Pattern

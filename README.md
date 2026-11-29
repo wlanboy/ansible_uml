@@ -59,6 +59,8 @@ Unnamed tasks show their module name, as Ansible does.
 
 ## Development
 
+[architecture.md](architecture.md) describes the modules, the data flow from scanner to Mermaid output, the extension points and the test layout.
+
 ```sh
 uv run ruff check .
 uv run pyright

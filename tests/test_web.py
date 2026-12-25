@@ -137,6 +137,13 @@ def test_static_assets_served(client):
     assert "/static/style.css" in client.get("/").text
 
 
+def test_favicon(client):
+    assert "/static/favicon.svg" in client.get("/").text
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/svg+xml"
+
+
 def test_tabs_follow_workflow(client, sample_repo):
     start = client.get("/").text
     assert _selected_tab(start) == "repo"

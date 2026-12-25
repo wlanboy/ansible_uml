@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from git.exc import GitCommandError
@@ -78,6 +78,12 @@ def _scan_context(repo_path: str) -> dict[str, object]:
         "inventories": relative_paths(find_inventories(repo_path), repo_path),
         "playbooks": relative_paths(find_playbooks(repo_path), repo_path),
     }
+
+
+# Browser fragen /favicon.ico auch ohne <link rel="icon"> ab
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> RedirectResponse:
+    return RedirectResponse("/static/favicon.svg", status_code=301)
 
 
 @app.get("/", response_class=HTMLResponse)

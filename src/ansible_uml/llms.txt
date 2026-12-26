@@ -1,0 +1,40 @@
+# Ansible UML Visualizer
+
+> Scans an Ansible repository (local path or Git URL) and draws its inventories, playbooks and roles as a Mermaid flowchart, through a small FastAPI web UI or a command-line tool.
+
+The scanner finds inventories (below `inventory/` or `inventories/`, root files such as `hosts.yml`, and the `inventory` entry in `ansible.cfg`), playbooks (YAML files in `playbooks/` or the repo root that contain a list of plays) and roles (`roles_path` in `ansible.cfg`, then any `roles/` directory). It does not evaluate variables or run inventory plugins or dynamic inventory scripts.
+
+The scanner clones Git repositories shallow (`--depth=1`) with a 120-second timeout and without credential prompts. The web app keeps a clone for an hour and deletes all clones on shutdown. It reads any local path you enter and has no login, so run it on localhost or behind authentication.
+
+Install with `uv sync`. Start the web UI with `uv run main.py` (127.0.0.1:8200, reload on) or `uv run uvicorn ansible_uml.web:app --port 8000`.
+
+## Web UI
+
+The routes return HTML pages rendered from one Jinja2 template, not JSON. The diagram appears as Mermaid source in the page; the browser renders it and offers zoom, pan, SVG/PNG download and copying the source.
+
+- `GET /`: start page with the scan form.
+- `POST /scan`: form fields `repo_input` (local path or Git URL, required) and `branch` (optional). Returns the page with the found inventories and playbooks, or with an error message.
+- `POST /generate`: form fields `repo_path` (path from the scan, required), `repo_input`, `branch`, `inventory` and `playbook` (repeatable, paths relative to the repo, at least one of them), `layout` (`TD`, `LR`, `BT`, `RL`, default `LR`), and the checkboxes `show_hosts`, `show_tasks`, `show_handlers`, `show_tags`, `show_become`. Returns the page with the Mermaid diagram, or with an error message, for example when the clone has expired.
+- `GET /static/...`: CSS, JavaScript and the favicon. `GET /favicon.ico` redirects to `/static/favicon.svg`.
+- `GET /llms.txt`: this file as plain text.
+
+FastAPI also serves `/docs`, `/redoc` and `/openapi.json`. There is no health endpoint.
+
+## Command line
+
+`ansible-uml REPO [options]` (or `python -m ansible_uml`) writes the Mermaid diagram to stdout or a file and exits with 1 on errors or when it finds nothing.
+
+- `REPO`: local path or Git URL.
+- `-o, --output FILE`: output file (`.mmd`), default stdout.
+- `-b, --branch NAME`: branch or tag to clone.
+- `-l, --layout {TD,LR,BT,RL}`: direction, default `LR`.
+- `-i, --inventory PATH`, `-p, --playbook PATH`: repeatable, relative to the repo. Without them the CLI uses every inventory and playbook it finds.
+- `--no-hosts`, `--no-tasks`, `--no-handlers`, `--no-tags`, `--no-become`: hide these node types.
+- `-v, --verbose`: log to stderr at INFO level.
+
+Example: `uv run ansible-uml https://github.com/org/repo.git -b develop -p playbooks/site.yml --no-tasks`
+
+## Docs
+
+- [README](https://github.com/wlanboy/ansible_uml/blob/main/README.md): quickstart, what the scanner finds, supported Ansible features, known limits.
+- [Architecture](https://github.com/wlanboy/ansible_uml/blob/main/architecture.md): modules, data flow from scanner to Mermaid output, extension points, tests.

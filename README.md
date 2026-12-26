@@ -15,6 +15,8 @@ uv run uvicorn ansible_uml.web:app --reload --port 8000
 
 Open http://127.0.0.1:8000, enter a Git URL or a local path and click "Scan starten". Then pick inventories and playbooks, choose what to show and click "Diagramm erstellen". The diagram supports zoom and pan. You can download it as SVG or PNG, or copy the Mermaid source.
 
+`GET /llms.txt` returns a plain-text description of the web routes and the CLI for LLMs.
+
 ### Command line
 
 ```sh

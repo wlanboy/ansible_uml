@@ -38,6 +38,14 @@ def test_index(client):
     assert "Scan starten" in response.text
 
 
+def test_llms_txt(client):
+    response = client.get("/llms.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert response.text.startswith("# Ansible UML Visualizer\n")
+    assert "POST /generate" in response.text
+
+
 def test_scan_lists_relative_paths(client, sample_repo):
     response = client.post("/scan", data={"repo_input": sample_repo})
     assert response.status_code == 200

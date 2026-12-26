@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from git.exc import GitCommandError
@@ -43,6 +43,7 @@ FILTER_OPTIONS = [
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+LLMS_TXT = os.path.join(os.path.dirname(__file__), "llms.txt")
 
 
 @asynccontextmanager
@@ -84,6 +85,12 @@ def _scan_context(repo_path: str) -> dict[str, object]:
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon() -> RedirectResponse:
     return RedirectResponse("/static/favicon.svg", status_code=301)
+
+
+@app.get("/llms.txt", include_in_schema=False)
+def llms_txt() -> PlainTextResponse:
+    with open(LLMS_TXT, encoding="utf-8") as f:
+        return PlainTextResponse(f.read(), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/", response_class=HTMLResponse)

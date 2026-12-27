@@ -5,7 +5,8 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -46,6 +47,15 @@ STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 LLMS_TXT = os.path.join(os.path.dirname(__file__), "llms.txt")
 
 
+class RevalidatingStaticFiles(StaticFiles):
+    """StaticFiles mit Cache-Control: no-cache: der Browser fragt per ETag nach, 304 wenn unverändert."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     remove_stale_temp_dirs()
@@ -55,7 +65,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+# Komprimiert Antworten ab 1 KB (HTML, JS, CSS)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.mount("/static", RevalidatingStaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATE_DIR)
 templates.env.globals["layout_options"] = LAYOUT_OPTIONS
 templates.env.globals["filter_options"] = FILTER_OPTIONS
@@ -70,7 +82,7 @@ def _render(request: Request, **context: object) -> HTMLResponse:
     context.setdefault("layout", "LR")
     context.setdefault("selected_inventories", [])
     context.setdefault("selected_playbooks", [])
-    return templates.TemplateResponse(request, "index.html", context)
+    return templates.TemplateResponse(request, "index.html", context, headers={"Cache-Control": "no-cache"})
 
 
 def _scan_context(repo_path: str) -> dict[str, object]:

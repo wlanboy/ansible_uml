@@ -145,6 +145,18 @@ def test_static_assets_served(client):
     assert "/static/style.css" in client.get("/").text
 
 
+def test_static_assets_revalidate(client):
+    response = client.get("/static/app.js")
+    assert response.headers["cache-control"] == "no-cache"
+    assert "etag" in response.headers
+    assert client.get("/").headers["cache-control"] == "no-cache"
+
+
+def test_gzip(client):
+    response = client.get("/static/style.css", headers={"Accept-Encoding": "gzip"})
+    assert response.headers["content-encoding"] == "gzip"
+
+
 def test_favicon(client):
     assert "/static/favicon.svg" in client.get("/").text
     response = client.get("/favicon.ico")

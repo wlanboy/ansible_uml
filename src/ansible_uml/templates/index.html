@@ -14,21 +14,12 @@
         })();
     </script>
     <!-- Font Awesome wird für die Icons in den Diagramm-Nodes (fa:fa-…) gebraucht -->
-    <link rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/css/all.min.css"
-          integrity="sha384-DyZ88mC6Up2uqS4h/KRgHuoeGwBcD4Ng9SiP4dIRy0EXTlnuz47vAwmeGwVChigm"
-          crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', path='vendor/fontawesome/css/all.min.css') }}">
     <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.min.js"
-            integrity="sha384-HHW54r639fK42Ip0coGF3mz8oSiGn0eEoWNTLs75X7H63pLSDBa0Tqs0RwGmLlXE"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"
-            integrity="sha384-GGX4llYprEPGp9w5caepn95YWAEflHnsA5ewt+Y+cBEb95og5cXKllnWKSELlzbx"
-            crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dom-to-image@2.6.0/src/dom-to-image.min.js"
-            integrity="sha384-RysQY3rX9C4lxxW/BkxckjTaPur4IpywRSfHxMFIBqrlHyeL7wBtNz+W+10FRSVe"
-            crossorigin="anonymous"></script>
+    <script src="{{ url_for('static', path='vendor/mermaid/mermaid.min.js') }}"></script>
+    <script src="{{ url_for('static', path='vendor/svg-pan-zoom/svg-pan-zoom.min.js') }}"></script>
+    <script src="{{ url_for('static', path='vendor/html-to-image/html-to-image.js') }}"></script>
     <script src="{{ url_for('static', path='app.js') }}" defer></script>
 </head>
 <body>

@@ -159,7 +159,7 @@ function downloadPNG() {
     if (panZoom) {
         panZoom.reset();
     }
-    domtoimage.toPng(document.getElementById("mermaid-container"))
+    htmlToImage.toPng(document.getElementById("mermaid-container"))
         .then(dataUrl => download("diagram.png", dataUrl))
         .catch(error => {
             console.error("Fehler beim Export:", error);

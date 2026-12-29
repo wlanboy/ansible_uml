@@ -112,7 +112,7 @@ File read errors in `_read_text` become `ValueError` with the file name. Invalid
 
 `web.py` renders `index.html` for every route. `/scan` shows the found files or an error message. `/generate` validates the layout, checks whether the repo path still exists (and reports an expired clone if the path belongs to the cache), requires at least one selected file and puts the diagram into the `data-diagram` attribute of `#mermaid-container`. Scan and generation errors appear as a message on the page, not as an HTTP error status.
 
-In the browser, `app.js` renders the source with mermaid.js (`securityLevel: "strict"`) and adds zoom and pan with svg-pan-zoom. It exports SVG directly and PNG via dom-to-image. Changing the orientation rewrites the `graph` line on the client without a new request. The template loads mermaid.js, svg-pan-zoom and dom-to-image from jsDelivr.
+In the browser, `app.js` renders the source with mermaid.js (`securityLevel: "strict"`) and adds zoom and pan with svg-pan-zoom. It exports SVG directly and PNG via html-to-image. Changing the orientation rewrites the `graph` line on the client without a new request. The template loads mermaid.js, svg-pan-zoom, html-to-image and Font Awesome from `static/vendor/`. `vendorupdate.sh` refreshes them from jsDelivr (hash-checked) and records the versions in `static/vendor/VERSIONS`.
 
 ## Extension points
 
